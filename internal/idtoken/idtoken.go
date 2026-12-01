@@ -1,7 +1,8 @@
 // Package idtoken tells who sent a request by an OpenID Connect ID token that
-// it verifies itself. Signatures and keys are go-oidc's (and go-jose's); this
-// package chooses the issuer, finds each issuer's keys lazily, and remembers
-// verified tokens so that a page's assets do not each cost a signature check.
+// it verifies itself. go-oidc checks the token and go-jose the signature; this
+// package chooses the issuer, keeps each issuer's discovery and keys, and
+// remembers verified tokens so that a page's assets do not each cost a
+// signature check.
 package idtoken
 
 import (
@@ -12,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -29,11 +31,15 @@ var (
 	// ErrInvalid: the token is malformed, expired, of no configured issuer or
 	// fails verification.
 	ErrInvalid = errors.New("idtoken: invalid token")
-	// ErrUnavailable: the token's issuer could not be reached for its keys.
+	// ErrUnavailable: the token's issuer, or its keys, could not be had.
 	ErrUnavailable = errors.New("idtoken: issuer unavailable")
 )
 
-const DefaultHeader = "Authorization"
+const (
+	DefaultHeader = "Authorization"
+	// Leeway is the clock difference allowed on `exp` and `nbf`.
+	Leeway = 30 * time.Second
+)
 
 // Issuer is one identity provider whose tokens are accepted.
 type Issuer struct {
@@ -62,9 +68,15 @@ type Options struct {
 	Client    *http.Client     // for discovery and keys; default: 10 s timeout
 	CacheSize int              // verified tokens remembered; default 4096
 	Now       func() time.Time // default time.Now
-	// RetryMin and RetryMax bound the wait between discovery attempts of an
-	// issuer that could not be reached; defaults 1 s and 1 min.
-	RetryMin, RetryMax time.Duration
+	// Interval is the least time between two discoveries, or two fetches of
+	// keys, of one issuer; default 30 s.
+	Interval time.Duration
+	// KeyMaxAge is the age of held keys after which the next token refreshes
+	// them in the background; default 1 h.
+	KeyMaxAge time.Duration
+	// LogEvery bounds how often an unreachable issuer is logged; default 1 min.
+	LogEvery time.Duration
+	Logger   *slog.Logger // default slog.Default()
 }
 
 // Verifier is safe for concurrent use.
@@ -74,40 +86,50 @@ type Verifier struct {
 	cache   *tokenCache
 	client  *http.Client
 	now     func() time.Time
-	retry   [2]time.Duration
+	o       Options
 	checks  atomic.Int64
 }
 
 type issuer struct {
 	Issuer
-	mu       sync.Mutex
-	verifier *oidc.IDTokenVerifier
-	next     time.Time // no discovery before this, after a failure
-	wait     time.Duration
+	mu          sync.Mutex
+	verifier    *oidc.IDTokenVerifier
+	triedAt     time.Time // last discovery begun
+	lastErr     error     // of the last discovery that failed
+	discovering chan struct{}
+
+	logMu    sync.Mutex
+	loggedAt time.Time
+	refused  int
 }
 
-// New checks the configuration and makes no request: discovery waits for the
-// first token of each issuer, so an issuer that cannot be reached never stops
-// a server from starting.
+// New checks the configuration and makes no request. Start asks every issuer
+// for its discovery and keys in the background; until then, or when that
+// fails, the first token of an issuer asks again (no more often than
+// Interval), so an issuer that cannot be reached never stops a server.
 func New(issuers []Issuer, o Options) (*Verifier, error) {
-	v := &Verifier{client: o.Client, now: o.Now, retry: [2]time.Duration{o.RetryMin, o.RetryMax}}
-	if v.client == nil {
-		v.client = &http.Client{Timeout: 10 * time.Second}
+	if o.Client == nil {
+		o.Client = &http.Client{Timeout: 10 * time.Second}
 	}
-	if v.now == nil {
-		v.now = time.Now
+	if o.Now == nil {
+		o.Now = time.Now
 	}
-	if v.retry[0] <= 0 {
-		v.retry[0] = time.Second
+	if o.Interval <= 0 {
+		o.Interval = 30 * time.Second
 	}
-	if v.retry[1] < v.retry[0] {
-		v.retry[1] = max(time.Minute, v.retry[0])
+	if o.KeyMaxAge <= 0 {
+		o.KeyMaxAge = time.Hour
 	}
-	size := o.CacheSize
-	if size <= 0 {
-		size = 4096
+	if o.LogEvery <= 0 {
+		o.LogEvery = time.Minute
 	}
-	v.cache = newTokenCache(size)
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
+	if o.CacheSize <= 0 {
+		o.CacheSize = 4096
+	}
+	v := &Verifier{client: o.Client, now: o.Now, o: o, cache: newTokenCache(o.CacheSize)}
 	names, urls, headers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, c := range issuers {
 		if c.Name == "" || names[c.Name] {
@@ -149,6 +171,14 @@ func validHeaderName(s string) bool {
 	return s != ""
 }
 
+// Start asks each issuer for its discovery and keys in the background. It
+// neither blocks nor fails.
+func (v *Verifier) Start() {
+	for _, is := range v.issuers {
+		v.discover(context.Background(), is, false)
+	}
+}
+
 // Checks counts signature checks, for tests and metrics.
 func (v *Verifier) Checks() int64 { return v.checks.Load() }
 
@@ -171,8 +201,7 @@ func (v *Verifier) Identify(ctx context.Context, h http.Header) (*Identity, erro
 		return nil, fmt.Errorf("%w: not a bearer token", ErrInvalid)
 	}
 	key := sha256.Sum256([]byte(header + "\x00" + raw))
-	now := v.now()
-	if id := v.cache.get(key, now); id != nil {
+	if id := v.cache.get(key, v.now()); id != nil {
 		return id, nil
 	}
 	iss, ok := unverifiedIssuer(raw)
@@ -189,27 +218,51 @@ func (v *Verifier) Identify(ctx context.Context, h http.Header) (*Identity, erro
 	if is == nil {
 		return nil, fmt.Errorf("%w: of no configured issuer", ErrInvalid)
 	}
-	verifier, err := v.discover(ctx, is)
+	id, err := v.identify(ctx, is, raw)
+	if errors.Is(err, ErrUnavailable) {
+		v.refused(is, err)
+	}
 	if err != nil {
 		return nil, err
 	}
-	// go-oidc flattens its key set's error into text; the key set marks a
-	// failure to obtain keys here instead.
-	var unavailable atomic.Bool
-	token, err := verifier.Verify(context.WithValue(ctx, unavailableKey{}, &unavailable), raw)
+	v.cache.put(key, id)
+	return id, nil
+}
+
+func (v *Verifier) identify(ctx context.Context, is *issuer, raw string) (*Identity, error) {
+	verifier, err := v.discover(ctx, is, true)
 	if err != nil {
-		if unavailable.Load() {
-			return nil, fmt.Errorf("%w: %s: %v", ErrUnavailable, is.Name, err)
+		return nil, err
+	}
+	var o outcome
+	token, err := verifier.Verify(context.WithValue(ctx, outcomeKey{}, &o), raw)
+	if err != nil {
+		if o.err != nil {
+			return nil, o.err // the key set's own verdict, by type
 		}
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	var claims struct {
-		Email         string `json:"email"`
-		EmailVerified any    `json:"email_verified"`
-		Groups        any    `json:"groups"`
+		Email         string           `json:"email"`
+		EmailVerified any              `json:"email_verified"`
+		Groups        any              `json:"groups"`
+		NotBefore     *json.RawMessage `json:"nbf"`
 	}
 	if err := token.Claims(&claims); err != nil {
 		return nil, fmt.Errorf("%w: claims: %v", ErrInvalid, err)
+	}
+	now := v.now()
+	if token.Expiry.IsZero() || !now.Before(token.Expiry.Add(Leeway)) {
+		return nil, fmt.Errorf("%w: expired", ErrInvalid)
+	}
+	if claims.NotBefore != nil {
+		var nbf float64
+		if json.Unmarshal(*claims.NotBefore, &nbf) != nil {
+			return nil, fmt.Errorf("%w: nbf", ErrInvalid)
+		}
+		if now.Add(Leeway).Before(time.Unix(int64(nbf), 0)) {
+			return nil, fmt.Errorf("%w: not valid yet", ErrInvalid)
+		}
 	}
 	id := &Identity{Issuer: is.Name, Email: claims.Email, EmailVerified: claims.EmailVerified == true, Expiry: token.Expiry}
 	if groups, ok := claims.Groups.([]any); ok {
@@ -219,8 +272,23 @@ func (v *Verifier) Identify(ctx context.Context, h http.Header) (*Identity, erro
 			}
 		}
 	}
-	v.cache.put(key, id)
 	return id, nil
+}
+
+// refused logs an issuer that cannot be reached at most once every LogEvery,
+// with the number of requests refused since the last line.
+func (v *Verifier) refused(is *issuer, err error) {
+	is.logMu.Lock()
+	is.refused++
+	now := v.now()
+	if !is.loggedAt.IsZero() && now.Sub(is.loggedAt) < v.o.LogEvery {
+		is.logMu.Unlock()
+		return
+	}
+	n := is.refused
+	is.loggedAt, is.refused = now, 0
+	is.logMu.Unlock()
+	v.o.Logger.Warn("identity provider unavailable", "issuer", is.Name, "refused", n, slog.Any("err", err))
 }
 
 func tokenOf(header, value string) (string, bool) {
@@ -252,36 +320,54 @@ func unverifiedIssuer(raw string) (string, bool) {
 	return claims.Issuer, true
 }
 
-// discover runs discovery once per issuer, on demand. After a failure it
-// answers ErrUnavailable at once until the next attempt is due, waiting a
-// little longer each time, so an issuer that is down costs one request per
-// interval rather than one per request.
-func (v *Verifier) discover(ctx context.Context, is *issuer) (*oidc.IDTokenVerifier, error) {
+// discover returns the issuer's verifier once discovery has succeeded. A
+// discovery is begun unless one is running or the last began less than
+// Interval ago; with wait, the caller waits for the running one.
+func (v *Verifier) discover(ctx context.Context, is *issuer, wait bool) (*oidc.IDTokenVerifier, error) {
 	is.mu.Lock()
-	defer is.mu.Unlock()
 	if is.verifier != nil {
+		defer is.mu.Unlock()
 		return is.verifier, nil
 	}
-	now := v.now()
-	if now.Before(is.next) {
-		return nil, fmt.Errorf("%w: %s", ErrUnavailable, is.Name)
-	}
-	verifier, err := v.provider(ctx, is)
-	if err != nil {
-		if ctx.Err() != nil {
-			// The asker left; that says nothing of the issuer.
+	ch := is.discovering
+	if ch == nil {
+		if !is.triedAt.IsZero() && v.now().Sub(is.triedAt) < v.o.Interval {
+			err := is.lastErr
+			is.mu.Unlock()
 			return nil, fmt.Errorf("%w: %s: %v", ErrUnavailable, is.Name, err)
 		}
-		if is.wait == 0 {
-			is.wait = v.retry[0]
-		} else {
-			is.wait = min(2*is.wait, v.retry[1])
-		}
-		is.next = now.Add(is.wait)
-		return nil, fmt.Errorf("%w: %s: %v", ErrUnavailable, is.Name, err)
+		ch = make(chan struct{})
+		is.discovering, is.triedAt = ch, v.now()
+		go v.runDiscovery(is, ch)
 	}
-	is.verifier, is.wait, is.next = verifier, 0, time.Time{}
-	return verifier, nil
+	is.mu.Unlock()
+	if !wait {
+		return nil, nil
+	}
+	select {
+	case <-ch:
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%w: %s: %v", ErrUnavailable, is.Name, ctx.Err())
+	}
+	is.mu.Lock()
+	defer is.mu.Unlock()
+	if is.verifier == nil {
+		return nil, fmt.Errorf("%w: %s: %v", ErrUnavailable, is.Name, is.lastErr)
+	}
+	return is.verifier, nil
+}
+
+func (v *Verifier) runDiscovery(is *issuer, done chan struct{}) {
+	verifier, err := v.provider(is)
+	is.mu.Lock()
+	if err == nil {
+		is.verifier, is.lastErr = verifier, nil
+	} else {
+		is.lastErr = err
+	}
+	is.discovering = nil
+	is.mu.Unlock()
+	close(done)
 }
 
 var signingAlgs = map[string]bool{
@@ -291,15 +377,10 @@ var signingAlgs = map[string]bool{
 	oidc.EdDSA: true,
 }
 
-func (v *Verifier) provider(ctx context.Context, is *issuer) (*oidc.IDTokenVerifier, error) {
-	// The client context carries only the HTTP client; a request's
-	// cancellation must not cut a discovery other requests wait on.
-	clientCtx := oidc.ClientContext(context.Background(), v.client)
-	discoverCtx, cancel := context.WithTimeout(clientCtx, 10*time.Second)
+func (v *Verifier) provider(is *issuer) (*oidc.IDTokenVerifier, error) {
+	ctx, cancel := context.WithTimeout(oidc.ClientContext(context.Background(), v.client), 10*time.Second)
 	defer cancel()
-	stop := context.AfterFunc(ctx, cancel)
-	defer stop()
-	p, err := oidc.NewProvider(discoverCtx, is.Issuer.Issuer)
+	p, err := oidc.NewProvider(ctx, is.Issuer.Issuer)
 	if err != nil {
 		return nil, err
 	}
@@ -316,38 +397,17 @@ func (v *Verifier) provider(ctx context.Context, is *issuer) (*oidc.IDTokenVerif
 			algs = append(algs, a)
 		}
 	}
-	keys := &keySet{remote: oidc.NewRemoteKeySet(clientCtx, meta.JWKS), checks: &v.checks}
-	return oidc.NewVerifier(is.Issuer.Issuer, keys, &oidc.Config{ClientID: is.Audience, SupportedSigningAlgs: algs, Now: v.now}), nil
+	keys := &keySet{url: meta.JWKS, client: v.client, now: v.now, interval: v.o.Interval, maxAge: v.o.KeyMaxAge, checks: &v.checks}
+	// The keys are asked for with the discovery; their failure is not
+	// discovery's: the first token asks again after Interval.
+	keys.fetch(ctx, true)
+	// exp and nbf are checked here, with Leeway; go-oidc's own check has
+	// none on exp and five minutes on nbf.
+	return oidc.NewVerifier(is.Issuer.Issuer, keys, &oidc.Config{ClientID: is.Audience, SupportedSigningAlgs: algs, SkipExpiryCheck: true}), nil
 }
 
-// keySet is go-oidc's remote key set, which keeps the keys and fetches them
-// again when a token names one it does not hold. It tells keys that could
-// not be fetched (ErrUnavailable) from a signature no key verifies.
-type keySet struct {
-	remote *oidc.RemoteKeySet
-	checks *atomic.Int64
-}
-
-// noKeyVerifies is go-oidc's own message for a token none of the freshly
-// fetched keys verifies; any other failure of the remote set is a failure to
-// obtain keys. The tests pin this against the version in go.mod.
-const noKeyVerifies = "failed to verify id token signature"
-
-type unavailableKey struct{}
-
-func (k *keySet) VerifySignature(ctx context.Context, jwt string) ([]byte, error) {
-	k.checks.Add(1)
-	payload, err := k.remote.VerifySignature(ctx, jwt)
-	if err != nil && err.Error() != noKeyVerifies {
-		if flag, ok := ctx.Value(unavailableKey{}).(*atomic.Bool); ok {
-			flag.Store(true)
-		}
-	}
-	return payload, err
-}
-
-// tokenCache remembers verified tokens by digest until they expire. It is a
-// bounded LRU; the token itself is not kept.
+// tokenCache remembers verified tokens by digest until they expire (with
+// Leeway). It is a bounded LRU; the token itself is not kept.
 type tokenCache struct {
 	mu    sync.Mutex
 	size  int
@@ -372,7 +432,7 @@ func (c *tokenCache) get(key [32]byte, now time.Time) *Identity {
 		return nil
 	}
 	id := e.Value.(*cached).id
-	if !now.Before(id.Expiry) {
+	if !now.Before(id.Expiry.Add(Leeway)) {
 		c.order.Remove(e)
 		delete(c.items, key)
 		return nil

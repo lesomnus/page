@@ -172,6 +172,11 @@ func (h *Handler) Run(ctx context.Context) error {
 }
 
 func (h *Handler) run(ctx context.Context, retryInitial time.Duration) error {
+	if h.gate.verifier != nil {
+		// Discovery and keys are asked for now, in the background, so that
+		// the first person signed in does not wait for them.
+		h.gate.verifier.Start()
+	}
 	changes, unsubscribe := h.catalog.WatchPublications()
 	defer unsubscribe()
 	ticker := time.NewTicker(h.config.RefreshInterval)
