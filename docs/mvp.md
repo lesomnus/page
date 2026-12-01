@@ -260,10 +260,20 @@ access:
 
 [전체 예시](../examples/access.yaml). `header`가 `Authorization`이 아니면 값은 토큰 자체이거나
 `Bearer <jwt>`다. 토큰의 `iss`로 issuer를 고르고 그 issuer의 키로만 서명·`iss`·`aud`·`exp`를
-검증한다(`github.com/coreos/go-oidc/v3`). 읽는 claim은 `email`, `email_verified`, `groups`(문자열
-목록, 없으면 빈 목록)다. discovery는 첫 토큰이 올 때 하고 실패하면 1초부터 1분까지 간격을
-늘려 다시 시도한다. issuer에 닿지 않아도 page는 시작하고 public 사이트를 제공한다. 검증한 토큰은
-만료될 때까지 digest로 최대 4096개 기억하므로 같은 토큰의 요청마다 서명을 다시 확인하지 않는다.
+검증한다(`github.com/coreos/go-oidc/v3`, 서명은 go-jose). `exp`와 `nbf`에는 시계 차이 30초를
+허용한다. 읽는 claim은 `email`, `email_verified`, `groups`(문자열 목록, 없으면 빈 목록)다.
+
+- 서빙을 시작하면 issuer마다 discovery와 키를 background에서 한 번 요청한다. 시작을 막거나
+  실패시키지 않는다. 실패하면 다음 토큰이 올 때 다시 요청하되 30초에 한 번을 넘지 않는다.
+  issuer에 닿지 않아도 page는 시작하고 public 사이트를 제공한다.
+- 키는 page가 직접 보관한다. 보관한 `kid`의 토큰은 그 키로만 검증하고 결과와 무관하게 아무것도
+  가져오지 않는다. 보관하지 않은 `kid`의 토큰은 issuer당 30초에 한 번까지만 키를 다시 가져오며
+  동시 요청은 한 번의 요청을 함께 기다린다. 그 사이에는 보관한 키로 답한다(`401`). 마지막 키
+  요청이 실패했고 맞는 키가 없으면 `503`이다. 보관한 키가 1시간보다 오래되면 다음 토큰이 background
+  갱신을 시작하고 그 요청은 보관한 키로 답한다.
+- 닿지 않는 issuer는 issuer마다 1분에 한 번만, 그동안 거부한 요청 수와 함께 로그에 남긴다.
+- 검증한 토큰은 만료(허용 차이 포함)까지 digest로 최대 4096개 기억하므로 같은 토큰의 요청마다
+  서명을 다시 확인하지 않는다.
 
 ### 요청 판정
 

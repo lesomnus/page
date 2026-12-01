@@ -2,7 +2,11 @@ package idtoken
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"errors"
+	"log/slog"
 	"net/http"
 	"sync"
 	"testing"
@@ -27,7 +31,7 @@ func bearer(raw string) http.Header { return http.Header{"Authorization": {"Bear
 
 func newVerifier(t *testing.T, c *clock, issuers ...Issuer) *Verifier {
 	t.Helper()
-	v, err := New(issuers, Options{Now: c.Now, RetryMin: time.Second, RetryMax: 4 * time.Second})
+	v, err := New(issuers, Options{Now: c.Now, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,9 +125,107 @@ func TestKeysRotate(t *testing.T) {
 		t.Fatal(err)
 	}
 	is.Rotate("k2")
-	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil)))); err != nil {
-		t.Fatalf("token of a rotated key: %v", err)
+	// Within the interval of the last fetch, the answer is from what is held.
+	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), map[string]any{"sub": "early"})))); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown kid within the interval: %v", err)
 	}
+	c.Add(31 * time.Second)
+	reads := is.KeyRequests()
+	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil)))); err != nil {
+		t.Fatalf("first token of a rotated key: %v", err)
+	}
+	if is.KeyRequests() != reads+1 {
+		t.Fatalf("rotation fetched %d times", is.KeyRequests()-reads)
+	}
+}
+
+func otherKey(t *testing.T) *ecdsa.PrivateKey {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func TestUnknownKidFloodFetchesOnce(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil)))); err != nil {
+		t.Fatal(err)
+	}
+	c.Add(31 * time.Second)
+	reads := is.KeyRequests()
+	forged := otherKey(t)
+	var wg sync.WaitGroup
+	for i := range 50 {
+		wg.Go(func() {
+			raw := is.SignWith(forged, "unknown", is.Claims(c.Now(), map[string]any{"sub": i}))
+			if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrInvalid) || errors.Is(err, ErrUnavailable) {
+				t.Errorf("forged token: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	for i := range 20 {
+		raw := is.SignWith(forged, "unknown-"+string(rune('a'+i)), is.Claims(c.Now(), nil))
+		if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("forged token: %v", err)
+		}
+	}
+	if got := is.KeyRequests() - reads; got != 1 {
+		t.Fatalf("a flood of unknown kids fetched the keys %d times in one interval", got)
+	}
+}
+
+func TestKnownKidBadSignatureFetchesNothing(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil)))); err != nil {
+		t.Fatal(err)
+	}
+	c.Add(time.Minute)
+	reads := is.KeyRequests()
+	forged := otherKey(t)
+	for i := range 20 {
+		if _, err := v.Identify(ctx, bearer(is.SignWith(forged, "k1", is.Claims(c.Now(), map[string]any{"sub": i})))); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("bad signature: %v", err)
+		}
+	}
+	if got := is.KeyRequests() - reads; got != 0 {
+		t.Fatalf("bad signatures of a held kid fetched the keys %d times", got)
+	}
+}
+
+func TestOldKeysAreRefreshedInTheBackground(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil)))); err != nil {
+		t.Fatal(err)
+	}
+	reads := is.KeyRequests()
+	c.Add(61 * time.Minute)
+	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil)))); err != nil {
+		t.Fatalf("held key past its age: %v", err)
+	}
+	eventually(t, func() bool { return is.KeyRequests() == reads+1 })
+}
+
+func eventually(t *testing.T, ok func() bool) {
+	t.Helper()
+	for range 200 {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("condition not reached")
 }
 
 func TestIssuerDownAtStartComesBack(t *testing.T) {
@@ -132,19 +234,40 @@ func TestIssuerDownAtStartComesBack(t *testing.T) {
 	is.SetDown(true)
 	c := &clock{now: time.Now()}
 	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
-	raw := is.Sign(is.Claims(c.Now(), nil))
-	if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("issuer down: %v", err)
-	}
+	v.Start() // does not block
+	eventually(t, func() bool {
+		v.issuers[0].mu.Lock()
+		defer v.issuers[0].mu.Unlock()
+		return !v.issuers[0].triedAt.IsZero() && v.issuers[0].discovering == nil
+	})
 	asked := is.Requests()
-	// Until the next attempt is due, an issuer that is down is not asked again.
-	if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrUnavailable) || is.Requests() != asked {
-		t.Fatalf("asked again at once: %v, %d requests", err, is.Requests()-asked)
+	if asked == 0 {
+		t.Fatal("Start asked nothing")
+	}
+	raw := is.Sign(is.Claims(c.Now(), nil))
+	// Until the retry interval has passed, an issuer that is down is not asked again.
+	if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrInvalid) || is.Requests() != asked {
+		t.Fatalf("within the interval: %v, %d requests", err, is.Requests()-asked)
 	}
 	is.SetDown(false)
-	c.Add(2 * time.Second)
+	c.Add(31 * time.Second)
 	if _, err := v.Identify(ctx, bearer(raw)); err != nil {
 		t.Fatalf("issuer back: %v", err)
+	}
+}
+
+func TestStartAsksForKeysAhead(t *testing.T) {
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	v.Start()
+	eventually(t, func() bool { return is.KeyRequests() == 1 })
+	reads := is.Requests()
+	if _, err := v.Identify(context.Background(), bearer(is.Sign(is.Claims(c.Now(), nil)))); err != nil {
+		t.Fatal(err)
+	}
+	if is.Requests() != reads {
+		t.Fatal("the first token waited for a request")
 	}
 }
 
@@ -161,11 +284,96 @@ func TestKeysUnreachableIsUnavailable(t *testing.T) {
 	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), map[string]any{"sub": "u2"})))); err != nil {
 		t.Fatalf("held key while the issuer is down: %v", err)
 	}
-	// A key it does not hold cannot be fetched: the issuer is unavailable,
-	// not the token invalid.
+	// A key it does not hold cannot be had: the issuer is unavailable, not
+	// the token invalid.
 	is.Rotate("k2")
-	if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil)))); !errors.Is(err, ErrUnavailable) {
+	c.Add(31 * time.Second)
+	_, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), nil))))
+	if !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrInvalid) {
 		t.Fatalf("unknown key while keys are unreachable: %v", err)
+	}
+}
+
+func TestKeysNeverHadIsUnavailable(t *testing.T) {
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	// Discovery answers; the key set does not.
+	keys := &keySet{url: is.URL() + "/missing", client: http.DefaultClient, now: c.Now, interval: 30 * time.Second, maxAge: time.Hour, checks: &v.checks}
+	o := &outcome{}
+	_, err := keys.VerifySignature(context.WithValue(context.Background(), outcomeKey{}, o), is.Sign(is.Claims(c.Now(), nil)))
+	if !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrInvalid) || o.err != err {
+		t.Fatalf("keys never had: %v", err)
+	}
+}
+
+type records struct {
+	mu      sync.Mutex
+	refused []int64
+}
+
+func (r *records) Enabled(context.Context, slog.Level) bool { return true }
+func (r *records) Handle(_ context.Context, rec slog.Record) error {
+	rec.Attrs(func(a slog.Attr) bool {
+		if a.Key == "refused" {
+			r.mu.Lock()
+			r.refused = append(r.refused, a.Value.Int64())
+			r.mu.Unlock()
+		}
+		return true
+	})
+	return nil
+}
+func (r *records) WithAttrs([]slog.Attr) slog.Handler { return r }
+func (r *records) WithGroup(string) slog.Handler      { return r }
+
+func TestOutageIsLoggedOnceAMinute(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	is.SetDown(true)
+	c := &clock{now: time.Now()}
+	log := &records{}
+	v, err := New([]Issuer{{Name: "staff", Issuer: is.URL(), Audience: "gateway"}}, Options{Now: c.Now, Logger: slog.New(log)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := is.Sign(is.Claims(c.Now(), nil))
+	for range 10 {
+		if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrUnavailable) {
+			t.Fatal(err)
+		}
+	}
+	c.Add(61 * time.Second)
+	if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	if len(log.refused) != 2 || log.refused[0] != 1 || log.refused[1] != 10 {
+		t.Fatalf("logged %v, want one line, then one a minute later counting 10", log.refused)
+	}
+}
+
+func TestClockLeeway(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	now := c.Now()
+	for name, tc := range map[string]struct {
+		claims map[string]any
+		ok     bool
+	}{
+		"expired 20 s ago":      {map[string]any{"exp": now.Add(-20 * time.Second).Unix()}, true},
+		"expired 40 s ago":      {map[string]any{"exp": now.Add(-40 * time.Second).Unix()}, false},
+		"valid in 20 s (nbf)":   {map[string]any{"nbf": now.Add(20 * time.Second).Unix()}, true},
+		"valid in 40 s (nbf)":   {map[string]any{"nbf": now.Add(40 * time.Second).Unix()}, false},
+		"valid since 1 h (nbf)": {map[string]any{"nbf": now.Add(-time.Hour).Unix()}, true},
+	} {
+		_, err := v.Identify(ctx, bearer(is.Sign(is.Claims(now, tc.claims))))
+		if (err == nil) != tc.ok || (err != nil && !errors.Is(err, ErrInvalid)) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

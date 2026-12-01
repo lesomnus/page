@@ -25,6 +25,7 @@ type Issuer struct {
 	signing  string                       // kid that signs
 	down     bool
 	requests atomic.Int64
+	keyReads atomic.Int64
 }
 
 // New starts an issuer serving one key, "k1".
@@ -41,6 +42,9 @@ func (is *Issuer) URL() string { return is.server.URL }
 
 // Requests counts every request the issuer received.
 func (is *Issuer) Requests() int64 { return is.requests.Load() }
+
+// KeyRequests counts the requests for the key set (JWKS).
+func (is *Issuer) KeyRequests() int64 { return is.keyReads.Load() }
 
 // Rotate replaces the served keys by a new one under kid, which signs from now.
 func (is *Issuer) Rotate(kid string) {
@@ -70,6 +74,9 @@ func (is *Issuer) SetDown(down bool) {
 
 func (is *Issuer) serve(w http.ResponseWriter, r *http.Request) {
 	is.requests.Add(1)
+	if r.URL.Path == "/keys" {
+		is.keyReads.Add(1)
+	}
 	is.mu.Lock()
 	defer is.mu.Unlock()
 	if is.down {

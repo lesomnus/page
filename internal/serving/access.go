@@ -3,7 +3,6 @@ package serving
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -116,7 +115,7 @@ func (g *gate) admit(w http.ResponseWriter, r *http.Request, site *deploy.Site, 
 	id, err := g.verifier.Identify(r.Context(), r.Header)
 	switch {
 	case errors.Is(err, idtoken.ErrUnavailable):
-		slog.WarnContext(r.Context(), "identity provider unavailable", "site", site.Name, slog.Any("err", err))
+		// The verifier logs an unreachable issuer, at most once a minute.
 		refuse(w, http.StatusServiceUnavailable, bodyUnavailable, false)
 		return false, false
 	case err != nil:

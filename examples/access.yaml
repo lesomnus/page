@@ -1,4 +1,5 @@
 # Serving configuration with sign-in checked by page itself.
+# Tokens' exp and nbf allow 30 s of clock difference.
 # Without access.issuers page serves every site as before, except a site whose
 # page.yaml declares access: that one answers 503 until an issuer is configured.
 listen: ":8080"
