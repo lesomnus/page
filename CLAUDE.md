@@ -22,6 +22,9 @@ of GitHub and of the SQL scaffold. See README.md and docs/mvp.md.
   metadata caches. Never retain complete file inventories or response bodies.
   Publication invalidates mutable metadata; leases expire on every request.
   It never downloads from a source or makes retention decisions.
+- `internal/idtoken`: OpenID Connect ID token verification through go-oidc,
+  lazy per-issuer discovery and a bounded cache of verified tokens. No policy;
+  serving's access gate owns the rules.
 - `internal/api`: directly implements generated Site/Deployment Get/List over
   the catalog. No SQL Sink, driver binding or generated mutation stack.
 - `internal/app`, `cmd/page`: serving/sync, local route inspection, deployment
@@ -73,6 +76,11 @@ ControlAppliedAt to distinguish saved intent from publication. Do not let an
 external command publish a release between source validation and deletion.
 Pinned/paused production still allows preview updates. Disabled intent is a
 durable tombstone and must survive discovery and source outages.
+
+Who may see a site is the production head's `access`, kept with its commit in
+site.json `declared`; a release, pin, promotion or rollback never carries it, and
+only the head's manifest is interpreted for it. Serving decides access after
+loading the Site and before any release, preview or asset-lease lookup.
 
 Validate pages.json before writing the completion manifest. Route settings
 belong to the release. Previous-production asset leases expose only explicitly

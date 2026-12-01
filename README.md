@@ -107,6 +107,33 @@ go run ./cmd/page remove foo          # 운영·preview 공개 중단
 파일은 포함하지 않는다. 파일명에 콘텐츠 해시를 넣고 같은 URL의 내용을 바꾸지 않는다.
 자세한 제어·자산 보존 의미론은 [운영 안내](docs/mvp.md)에 기록했다.
 
+## 누가 볼 수 있는가
+
+사이트는 자기 저장소의 `page.yaml`에 누가 볼 수 있는지 적는다. 규칙은 허용만 있고,
+어느 규칙에도 맞지 않는 요청은 거부한다. 운영 브랜치 head의 `access`만 읽으며
+pin·promote·rollback은 제공하는 릴리스만 바꾸고 이 규칙은 바꾸지 않는다.
+
+```yaml
+schemaVersion: 1
+publish:
+  directory: dist
+access:
+  inherit: false                    # 기본 true: 배포의 공통 허용을 함께 적용할지
+  allow:
+    - email: alice@example.com      # 정확히 이 주소(검증된 주소만)
+    - email: "*@partner.example"    # 그 도메인의 검증된 주소 전부. 유일한 wildcard
+    - group: acme-partners          # 토큰 groups 중 하나
+    - email: bob@example.com        # 규칙이 특정 issuer에만 적용되게 할 수 있다
+      issuer: guests
+```
+
+서버 설정의 `access`는 요청자를 확인하는 방법(OIDC issuer), issuer별 공통 허용,
+로그인 없이 제공할 사이트를 정한다. page는 요청 헤더의 ID token을 직접 검증하고
+토큰이 없거나 유효하지 않으면 `401`, 맞는 규칙이 없으면 `403`을 반환한다. issuer를
+설정하지 않으면 지금처럼 모두 제공하지만 `access`를 적은 사이트는 `503`으로 막는다.
+[매니페스트 예시](examples/manifest.yaml), [서버 설정 예시](examples/access.yaml),
+[동작과 배포 순서](docs/mvp.md#누가-볼-수-있는가)를 참고한다.
+
 ## preview와 읽기 API
 
 preview는 기본적으로 `<별칭>--foo.example.com`을 사용한다.

@@ -1,0 +1,15 @@
+# A site repository's page.yaml (not the server's configuration).
+# Only the production branch's head is read for access and hosts; on other
+# branches, tags and commits the two keys are accepted and not interpreted.
+schemaVersion: 1
+publish:
+  directory: dist
+access:
+  inherit: false # optional, default true: whether the deployment's common allow applies
+  allow:
+    - email: alice@example.com # exactly this address, verified
+    - email: "*@partner.example" # any verified address at that domain: the only wildcard
+    - group: acme-partners # a name among the token's groups
+    - email: bob@example.com # a rule may name the issuer it is about
+      issuer: guests
+# hosts: [docs.example.io] # kept for a later change; nothing reads it yet

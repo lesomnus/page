@@ -15,6 +15,9 @@ storage:
   region: us-east-1
   endpoint: http://127.0.0.1:19090
   path_style: true
+# Sign-in checked by page (OIDC ID tokens) and sites served without it:
+# see examples/access.yaml. Without access.issuers every site is served,
+# except a site whose page.yaml declares access (503).
 # Run `page serve` independently, or configure sources and use `page run`.
 # Tokens default to GITHUB_TOKEN; per-source token: ${SOURCE_TOKEN} also works.
 # Source asset_retention defaults to 24h; see examples/github.yaml.

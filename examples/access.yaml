@@ -1,0 +1,25 @@
+# Serving configuration with sign-in checked by page itself.
+# Without access.issuers page serves every site as before, except a site whose
+# page.yaml declares access: that one answers 503 until an issuer is configured.
+listen: ":8080"
+api_listen: "127.0.0.1:50051"
+base_domain: example.com
+storage:
+  bucket: page
+  prefix: page
+  region: us-east-1
+  endpoint: http://127.0.0.1:19090
+  path_style: true
+access:
+  issuers:
+    - name: staff # what a rule's `issuer:` names
+      issuer: https://sso.example.com # the `iss` a token must carry; keys by discovery
+      audience: gateway # must be among the token's `aud`
+      header: Authorization # `Bearer <jwt>`; this is the default
+      allow: # the common allow for whoever this issuer signed in
+        - email: "*@example.com"
+    - name: guests
+      issuer: https://guests.example.io
+      audience: gateway
+  public: [welcome] # served on their production host with no sign-in
+github: []
