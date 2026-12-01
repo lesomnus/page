@@ -224,3 +224,38 @@ func TestServeOpensTheSecondListener(t *testing.T) {
 		t.Fatal("a second listener is open")
 	}
 }
+
+func TestSiteServersAreHeldToLimits(t *testing.T) {
+	s := siteServer(http.NotFoundHandler())
+	if s.ReadHeaderTimeout != 5*time.Second || s.ReadTimeout != 30*time.Second || s.IdleTimeout != 2*time.Minute || s.MaxHeaderBytes != 64<<10 || s.WriteTimeout != 0 {
+		t.Fatalf("limits: header %v read %v idle %v write %v max header %d", s.ReadHeaderTimeout, s.ReadTimeout, s.IdleTimeout, s.WriteTimeout, s.MaxHeaderBytes)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- serveHTTP(ctx, s, l) }()
+	defer func() { cancel(); <-done }()
+	send := func(size int) int {
+		t.Helper()
+		r, err := http.NewRequest("GET", "http://"+l.Addr().String()+"/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+strings.Repeat("a", size))
+		w, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Body.Close()
+		return w.StatusCode
+	}
+	if code := send(8 << 10); code != http.StatusNotFound {
+		t.Fatalf("a token-sized header: %d", code)
+	}
+	if code := send(80 << 10); code != http.StatusRequestHeaderFieldsTooLarge {
+		t.Fatalf("headers over the limit: %d", code)
+	}
+}

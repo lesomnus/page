@@ -275,13 +275,13 @@ func Serve(ctx context.Context, c Config, catalog *deploy.Catalog) error {
 		defer hostsListener.Close()
 	}
 	g, runCtx := errgroup.WithContext(ctx)
-	server := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	server := siteServer(h)
 	slog.InfoContext(ctx, "serving static sites", "address", l.Addr().String(), "base_domain", c.BaseDomain, "preview_style", c.PreviewStyle, "preview_alias_mode", c.PreviewAliasMode)
 	g.Go(func() error { return h.Run(runCtx) })
 	g.Go(func() error { return serveHTTP(runCtx, server, l) })
 	if hostsListener != nil {
 		// The second listener shares the handler's host index and caches.
-		taken := &http.Server{Handler: h.TakenHosts(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+		taken := siteServer(h.TakenHosts())
 		slog.InfoContext(ctx, "serving taken hosts", "address", hostsListener.Addr().String())
 		g.Go(func() error { return serveHTTP(runCtx, taken, hostsListener) })
 	}
@@ -297,6 +297,24 @@ func Serve(ctx context.Context, c Config, catalog *deploy.Catalog) error {
 		return nil
 	}
 	return e
+}
+
+// siteServer builds both listeners that serve sites, held to the same limits
+// since either may face the internet. A request is read within 30 s: page reads
+// no body worth more. Headers are capped at 64 KiB, which a forwarded ID token
+// (a few KiB) and a browser's cookies fit with room to spare. There is no
+// WriteTimeout: a response may be a large file streamed from storage, and a
+// deadline on the whole write would cut it off; ending a slow reader is the
+// proxy's job. The webhook listener (Run) and the gRPC API listener are built
+// elsewhere and keep their own limits.
+func siteServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
 }
 
 func serveHTTP(ctx context.Context, s *http.Server, l net.Listener) error {
