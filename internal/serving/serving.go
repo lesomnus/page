@@ -31,6 +31,7 @@ type Config struct {
 	PreviewAliasMode string           `yaml:"preview_alias_mode"`
 	RefreshInterval  time.Duration    `yaml:"refresh_interval"`
 	MetadataCache    metacache.Config `yaml:"metadata_cache"`
+	Access           Access           `yaml:"access"`
 }
 
 // hostBinding keeps only namespace ownership. Publication and release metadata
@@ -48,6 +49,7 @@ type Handler struct {
 	metadata        *metacache.Cache
 	cacheRevisionMu sync.Mutex
 	cacheRevision   uint64
+	gate            *gate
 	now             func() time.Time
 }
 
@@ -76,11 +78,15 @@ func New(catalog *deploy.Catalog, config Config) (*Handler, error) {
 	if config.RefreshInterval < 0 {
 		return nil, errors.New("serving: refresh_interval must be positive")
 	}
+	gate, err := newGate(config.Access)
+	if err != nil {
+		return nil, fmt.Errorf("serving: %w", err)
+	}
 	metadata, err := metacache.New(config.MetadataCache)
 	if err != nil {
 		return nil, fmt.Errorf("serving: metadata cache: %w", err)
 	}
-	return &Handler{catalog: catalog, config: config, metadata: metadata, cacheRevision: catalog.PublicationRevision(), now: time.Now}, nil
+	return &Handler{catalog: catalog, config: config, metadata: metadata, cacheRevision: catalog.PublicationRevision(), gate: gate, now: time.Now}, nil
 }
 
 // Close stops local cache maintenance after the HTTP server has stopped.
@@ -266,6 +272,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id, revision := site.Production, ""
 	production := host == deploy.Host(h.config.BaseDomain, h.config.PreviewStyle, site.Name, "")
+	// Who asks is decided before anything of the release is read, for the
+	// production host, every preview and the previous production's assets.
+	private, ok := h.gate.admit(w, r, site, production)
+	if !ok {
+		return
+	}
+	if private {
+		w = &privateWriter{ResponseWriter: w}
+	}
 	if !production {
 		id = ""
 		candidates, err := h.previewSites(r.Context(), host, site)

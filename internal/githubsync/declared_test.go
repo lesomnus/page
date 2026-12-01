@@ -2,6 +2,7 @@ package githubsync
 
 import (
 	"context"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -195,5 +196,20 @@ func TestHeadDeclarationIsTheSitesAndOnlyTheHeadIsRead(t *testing.T) {
 	mustOnce(t, newSync(t, cat, cfg))
 	if got := declaredOf(t, cat); got.Revision != sha(3) || got.Access != nil || got.Hosts != nil {
 		t.Fatalf("plain head kept an access: %+v", got)
+	}
+}
+
+func TestManifestExampleParses(t *testing.T) {
+	data, err := os.ReadFile("../../examples/manifest.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := parseManifest("page.yaml", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := declared(m, sha(1))
+	if err != nil || d.Access == nil || d.Access.Inherit || len(d.Access.Allow) != 4 || m.Publish.Directory != "dist" {
+		t.Fatalf("examples/manifest.yaml: %+v %v", d, err)
 	}
 }

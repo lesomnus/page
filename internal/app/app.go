@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/lesomnus/page/internal/api"
@@ -39,6 +40,7 @@ type Config struct {
 	MetadataCache    metacache.Config    `yaml:"metadata_cache"`
 	WebhookListen    string              `yaml:"webhook_listen"`
 	WebhookSecret    string              `yaml:"webhook_secret"`
+	Access           serving.Access      `yaml:"access"`
 	Storage          storage.S3Config    `yaml:"storage"`
 	GitHub           []githubsync.Config `yaml:"github"`
 }
@@ -74,6 +76,9 @@ func Load(name string) (Config, error) {
 	}
 	if c.WebhookListen != "" && c.WebhookSecret == "" {
 		return c, errors.New("webhook_secret or GITHUB_WEBHOOK_SECRET is required when webhook_listen is enabled")
+	}
+	if e = c.Access.Validate(); e != nil {
+		return c, e
 	}
 	seen := map[string]bool{}
 	for i := range c.GitHub {
@@ -236,7 +241,7 @@ func Serve(ctx context.Context, c Config, catalog *deploy.Catalog) error {
 	// S3Config contains no credentials; only its fingerprint is persisted.
 	identity, _ := json.Marshal(c.Storage)
 	c.MetadataCache.Namespace = fmt.Sprintf("page-serving-v2-%x", sha256.Sum256(identity))
-	h, e := serving.New(catalog, serving.Config{BaseDomain: c.BaseDomain, PreviewStyle: c.PreviewStyle, PreviewAliasMode: c.PreviewAliasMode, RefreshInterval: c.RefreshInterval, MetadataCache: c.MetadataCache})
+	h, e := serving.New(catalog, serving.Config{BaseDomain: c.BaseDomain, PreviewStyle: c.PreviewStyle, PreviewAliasMode: c.PreviewAliasMode, RefreshInterval: c.RefreshInterval, MetadataCache: c.MetadataCache, Access: c.Access})
 	if e != nil {
 		return e
 	}
@@ -329,6 +334,14 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 		Revision string `json:"revision"`
 		URL      string `json:"url"`
 	}
+	// access is who may see a site: as its head declared it, whether the
+	// deployment serves it with no sign-in, and why it is not served.
+	type access struct {
+		Public   bool           `json:"public,omitempty"`
+		Revision string         `json:"revision,omitempty"`
+		Declared *deploy.Access `json:"declared,omitempty"`
+		Problem  string         `json:"problem,omitempty"`
+	}
 	type site struct {
 		Name            string                  `json:"name"`
 		Owner           string                  `json:"owner"`
@@ -338,6 +351,7 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 		History         []string                `json:"history,omitempty"`
 		Assets          map[string]time.Time    `json:"assetReleases,omitempty"`
 		Control         controlStatus           `json:"control"`
+		Access          access                  `json:"access"`
 		PreviewProblems []deploy.PreviewProblem `json:"previewProblems,omitempty"`
 	}
 	result := []site{}
@@ -349,6 +363,12 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 		if e != nil {
 			return e
 		}
+		x.Access.Public = slices.Contains(c.Access.Public, s.Name)
+		if s.Declared != nil {
+			x.Access.Revision = s.Declared.Revision
+			x.Access.Declared = s.Declared.Access
+		}
+		x.Access.Problem = c.Access.Problem(s)
 		for _, route := range plan.Routes {
 			if route.Site == s.Name && route.Primary {
 				a := route.Alias

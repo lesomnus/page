@@ -90,6 +90,8 @@ publish:
 대상 저장소의 배포 파일은 기본적으로 `page.yaml`이며, 호스팅 프로세스의 `--config` 파일과는 별개다.
 스키마 버전은 1이고 게시 디렉터리는 레포 내 상대 경로이며 `.`도 허용한다. 배포 파일과 게시 파일은
 같은 전체 SHA에서 읽는다. 알 수 없는 필드·중복 키·여러 YAML 문서·64 KiB 초과 파일은 거부한다.
+`access`와 `hosts`는 운영 ref의 head에서만 해석·검증하고 다른 커밋에서는 받아들이기만 한다
+([누가 볼 수 있는가](#누가-볼-수-있는가)).
 
 기본 배포 설정은 `page.yaml`만 읽는다. 없으면 해당 커밋은 배포 대상에서 제외한다.
 `manifest_path`로 다른 경로를 명시한 경우에는 그 파일만 읽으며 자동 fallback은 없다.
@@ -115,6 +117,7 @@ sources/github-acme/sites/foo/releases/<release-id>/
 ```
 
 `owner`는 수명주기 소유자이며 `origin`은 소스 종류·레포 ID·커밋·게시 디렉터리다.
+`site.json`의 `declared`에는 운영 ref head의 `access`·`hosts`와 그 커밋을 기록한다.
 Storage의 `release.json`은 서버가 작성하는 완료 manifest이며 앱의 `page.yaml`과 별개다.
 내부 release ID와 Git SHA는 다른 식별자다. 파일 metadata에는 MIME·크기·SHA-256을,
 사이트 객체에는 운영·preview 참조와 GC 대기 상태를 기록한다.
@@ -202,6 +205,98 @@ background 재조회로 확인한다. 프로세스 사이 호스트 추가 알�
 이 webhook 경로에 포함하지 않는다. `gc_grace`는 알림을 놓쳤을 때의 서빙 재확인 주기와
 조회·진행 중 다운로드 시간을 넘도록 설정한다.
 
+## 누가 볼 수 있는가
+
+### 사이트의 규칙
+
+사이트 저장소의 `page.yaml`에 `access`를 적는다([예시](../examples/manifest.yaml)).
+
+```yaml
+access:
+  inherit: false                    # 선택, 기본 true
+  allow:
+    - email: alice@example.com
+    - email: "*@partner.example"
+    - group: acme-partners
+    - email: bob@example.com
+      issuer: guests
+```
+
+- 허용 규칙만 있다. 어느 규칙에도 맞지 않는 요청은 거부하며 deny는 없다.
+- 규칙은 `email`과 `group` 중 하나이고 둘 다 쓸 수 없다. `issuer`를 붙이면 그 이름의
+  issuer가 발급한 토큰에만 적용한다.
+- 주소는 대소문자를 구분하지 않는다. wildcard는 `*@domain` 하나뿐이며 그 밖의 `*`는
+  잘못된 규칙이다. `email` 규칙은 토큰의 `email_verified`가 `true`일 때만 맞는다.
+- `inherit: false`면 배포의 공통 허용을 적용하지 않는다. 규칙 없이 `inherit: false`만
+  두면 아무도 볼 수 없다. 오류가 아니라 그 뜻이다.
+- `hosts`(이름 목록)는 이후 변경을 위해 받아 기록만 하며 아직 아무것도 읽지 않는다.
+
+사이트를 다스리는 규칙은 운영 ref(기본 브랜치 또는 설정한 `branch`) head의 것이며 운영
+호스트와 모든 preview에 함께 적용한다. head를 읽는 sync 패스마다 `site.json`의 `declared`에
+그 커밋과 함께 기록한다. pin·promote·rollback은 제공하는 릴리스만 바꾸고 규칙은 그대로 둔다.
+운영 배포를 고정한 중에도 head의 새 규칙은 바로 적용된다. head를 읽지 못한 패스와 배포 파일이
+없는 head는 이전 규칙을 유지한다.
+
+head의 `access`가 잘못되면 잘못된 배포 파일처럼 그 저장소의 패스가 실패하고 사이트는 규칙을
+포함한 마지막 상태를 유지한다. 다른 branch·tag·커밋의 `access`는 해석하지 않으므로 branch가
+자기 사이트의 게시를 멈추게 할 수 없다.
+
+### 서버 설정
+
+```yaml
+access:
+  issuers:
+    - name: staff                         # 규칙의 `issuer:`가 가리키는 이름
+      issuer: https://sso.example.com     # 토큰의 `iss`. 키는 discovery로 찾는다
+      audience: gateway                   # 토큰의 `aud`에 있어야 한다
+      header: Authorization               # 토큰 위치. 기본값이며 `Bearer <jwt>`
+      allow:                              # 이 issuer로 로그인한 사람의 공통 허용
+        - email: "*@example.com"
+    - name: guests
+      issuer: https://guests.example.io
+      audience: gateway
+  public: [welcome]                       # 로그인 없이 제공하는 사이트
+```
+
+[전체 예시](../examples/access.yaml). `header`가 `Authorization`이 아니면 값은 토큰 자체이거나
+`Bearer <jwt>`다. 토큰의 `iss`로 issuer를 고르고 그 issuer의 키로만 서명·`iss`·`aud`·`exp`를
+검증한다(`github.com/coreos/go-oidc/v3`). 읽는 claim은 `email`, `email_verified`, `groups`(문자열
+목록, 없으면 빈 목록)다. discovery는 첫 토큰이 올 때 하고 실패하면 1초부터 1분까지 간격을
+늘려 다시 시도한다. issuer에 닿지 않아도 page는 시작하고 public 사이트를 제공한다. 검증한 토큰은
+만료될 때까지 digest로 최대 4096개 기억하므로 같은 토큰의 요청마다 서명을 다시 확인하지 않는다.
+
+### 요청 판정
+
+호스트를 모르면 지금처럼 `404`이며 토큰을 보기 전에 정한다. 그다음 사이트 기록으로 판정한다.
+
+- `public`에 있는 사이트는 운영 호스트에서만 토큰 없이 제공한다. 그 사이트의 preview는 다른
+  사이트와 같이 토큰을 요구한다.
+- 그 밖에는 토큰을 검증하고, 사이트 규칙이 맞거나 `inherit: false`가 아닐 때 그 issuer의 공통
+  허용이 맞으면 제공한다. 이전 운영 릴리스의 불변 자산, HEAD와 Range도 같은 판정을 따른다.
+- 토큰이 없거나 형식이 잘못되었거나 만료되었거나 설정하지 않은 issuer의 것이거나 검증에
+  실패하면 `401`과 `WWW-Authenticate: Bearer`, 본문 `sign-in required`다.
+- 토큰은 유효하지만 맞는 규칙이 없으면 `403`, 본문 `not allowed to see this site`다.
+- 토큰 issuer의 키를 얻지 못하면 `503`, 본문 `identity provider unavailable`이다.
+- issuer를 하나도 설정하지 않으면 지금처럼 제공한다. 다만 `access`를 적은 사이트는 누가
+  요청하는지 알 수 없으므로 `503`, 본문 `site access cannot be checked`이며 `page status`의
+  `access.problem`에 이유를 표시한다. issuer를 하나라도 설정하면 public이 아닌 모든 사이트에
+  토큰이 필요하다.
+
+issuer를 설정한 배포에서 public이 아닌 사이트의 응답은 공유 캐시에 저장되지 않도록
+`Cache-Control`을 `private`으로 만든다. `pages.json`이 지정한 `public`과 `s-maxage`는 지우고
+나머지 지시어는 둔다. public 사이트의 헤더는 그대로다. 거부 응답은 `Cache-Control: no-store`다.
+
+`page status`는 사이트마다 `access`에 head가 선언한 규칙(`declared`: `inherit`, `allow`)과
+그 커밋(`revision`), 배포가 public으로 정했는지(`public`), 제공하지 못하는 이유(`problem`)를 표시한다.
+
+### 배포 순서와 앞단 gateway
+
+page 앞의 gateway는 로그인한 사람의 ID token을 설정한 헤더로 넘겨야 하고, 토큰이 만료되기 전에
+갱신하거나 다시 로그인시켜야 한다. gateway는 `401`만 로그인으로 바꾸고 `403`은 그대로 전달한다.
+`403`은 이미 로그인한 사람에 대한 page의 답이라 로그인으로 돌리면 반복된다. 이 변경 이전의
+`serve`는 사이트의 `access`를 모르고 모두 제공하므로, `serve`(또는 `run`)를 먼저 올린 뒤 사이트가
+`access`를 선언하게 한다.
+
 ## HTTP와 DNS/TLS
 
 Host를 정확히 매칭하고 GET/HEAD, directory index, MIME, ETag/Last-Modified,
@@ -222,6 +317,7 @@ TLS는 기존 reverse proxy나 LB에서 준비한 인증서로 종료한다. 자
 
 gRPC API는 기본 loopback에서 제공하고 reflection으로 계약을 조회한다. 생성된
 Site/Deployment Get/List를 구현하며 공개 인터넷용 인증 계층과 관리 콘솔은 포함하지 않는다.
+정적 사이트의 접근 판정은 [누가 볼 수 있는가](#누가-볼-수-있는가)를 따른다.
 
 ## 개발 S3와 검증 범위
 
