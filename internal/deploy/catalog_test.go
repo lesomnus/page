@@ -227,3 +227,33 @@ func TestCollectBlobsKeepsBodiesOfRemainingReleases(t *testing.T) {
 		t.Fatalf("collected another source's bodies: %v", err)
 	}
 }
+
+func TestSiteKeepsItsDeclaration(t *testing.T) {
+	ctx := context.Background()
+	c := New(storage.NewMemory())
+	r, err := c.Publish(ctx, "foo", "source-foo", origin("commit-1"), []InputFile{input("index.html", "old")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := siteFor(r)
+	s.Declared = &Declared{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "*@example.com"}, {Group: "ops", Issuer: "staff"}}}, Hosts: []string{"docs.example.io"}}
+	if err = c.SaveSite(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.GetSite(ctx, "foo")
+	if err != nil || got.Declared == nil || got.Declared.Revision != "commit-1" || len(got.Declared.Access.Allow) != 2 || got.Declared.Access.Inherit {
+		t.Fatalf("declaration not kept: %+v %v", got.Declared, err)
+	}
+	for _, bad := range []*Declared{
+		{Access: &Access{Allow: []Rule{}}},
+		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "a@example.com", Group: "ops"}}}},
+		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "a*@example.com"}}}},
+		{Revision: "commit-1", Hosts: []string{"docs example"}},
+	} {
+		s := siteFor(r)
+		s.Declared = bad
+		if err := c.SaveSite(ctx, s); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid declaration %+v saved: %v", bad, err)
+		}
+	}
+}

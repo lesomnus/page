@@ -98,7 +98,7 @@ func validateSite(s *Site) error {
 			return fmt.Errorf("%w: retirement", ErrInvalid)
 		}
 	}
-	return nil
+	return validateDeclared(s.Declared)
 }
 
 func validateRelease(r *Release) error {

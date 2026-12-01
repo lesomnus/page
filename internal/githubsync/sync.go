@@ -296,8 +296,9 @@ func (s *Sync) syncRepository(ctx context.Context, repo repository, name string)
 	sort.Strings(shas)
 	published := map[string]*deploy.Release{}
 	missingManifest := map[string]bool{}
+	var declared *deploy.Declared
 	for _, sha := range shas {
-		r, err := s.publish(ctx, repo, name, sha)
+		r, d, err := s.publish(ctx, repo, name, sha, sha == head.SHA)
 		if errors.Is(err, errNoManifest) {
 			missingManifest[sha] = true
 			slog.InfoContext(ctx, "revision has no deployment manifest", "repository", repo.FullName, "revision", sha)
@@ -307,6 +308,9 @@ func (s *Sync) syncRepository(ctx context.Context, repo repository, name string)
 			return err
 		} // No ref removal or GC after an incomplete pass.
 		published[sha] = r
+		if d != nil {
+			declared = d
+		}
 	}
 	production := site.Production
 	if r := published[head.SHA]; r != nil {
@@ -337,6 +341,11 @@ func (s *Sync) syncRepository(ctx context.Context, repo repository, name string)
 	site.Repository = repo.FullName
 	site.Production = production
 	site.Aliases = aliases
+	// Who may see the site is the head's word, whatever production serves. A
+	// head without a manifest says nothing, and the last word stands.
+	if declared != nil {
+		site.Declared = declared
+	}
 	if err := s.persistAndCollect(ctx, site); err != nil {
 		return err
 	}

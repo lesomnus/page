@@ -77,6 +77,8 @@ type Site struct {
 	Disabled         bool                 `json:"disabled,omitempty"`
 	ControlMode      string               `json:"controlMode,omitempty"`
 	ControlAppliedAt time.Time            `json:"controlAppliedAt,omitempty"`
+	// Declared comes from the production ref's head, not from a release.
+	Declared *Declared `json:"declared,omitempty"`
 }
 
 // Control is operator intent, separate from the sync's derived publication.
