@@ -28,6 +28,12 @@ type manifest struct {
 	Publish       struct {
 		Directory string `yaml:"directory"`
 	} `yaml:"publish"`
+	// What a repository says of its site is read only from the head of the
+	// production ref (see declared). On every other commit these keys are
+	// accepted as they are, so a branch cannot stop its site's publication
+	// by what it says of them.
+	Access yaml.Node `yaml:"access"`
+	Hosts  yaml.Node `yaml:"hosts"`
 }
 
 // Keep the integer schema contract: YAML's usual scalar coercions would turn
@@ -92,6 +98,10 @@ func (s *Sync) deploymentManifest(ctx context.Context, repo repository, sha stri
 	if len(data) > 65536 {
 		return manifest{}, errors.New("deployment manifest exceeds 64 KiB")
 	}
+	return parseManifest(filename, data)
+}
+
+func parseManifest(filename string, data []byte) (manifest, error) {
 	var m manifest
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
@@ -108,24 +118,37 @@ func (s *Sync) deploymentManifest(ctx context.Context, repo repository, sha stri
 	return m, nil
 }
 
-func (s *Sync) publish(ctx context.Context, repo repository, site, sha string) (*deploy.Release, error) {
+// publish returns the release of sha and, when sha is the production head,
+// what its manifest declares of the site. An invalid declaration at the head
+// fails before anything is uploaded, as an invalid manifest does.
+func (s *Sync) publish(ctx context.Context, repo repository, site, sha string, head bool) (*deploy.Release, *deploy.Declared, error) {
 	m, err := s.deploymentManifest(ctx, repo, sha)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	var d *deploy.Declared
+	if head {
+		if d, err = declared(m, sha); err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", s.cfg.ManifestPath, err)
+		}
 	}
 	origin := deploy.Origin{Kind: "git", RepositoryID: strconv.FormatInt(repo.ID, 10), Repository: repo.FullName, Revision: sha, Directory: m.Publish.Directory}
 	id := deploy.ReleaseID(s.cfg.ID, site, origin)
 	if r, err := s.cat.GetRelease(ctx, s.cfg.ID, site, id); err == nil {
-		return r, nil
+		return r, d, nil
 	} else if !errors.Is(err, storage.ErrNotFound) {
-		return nil, err
+		return nil, nil, err
 	}
 	files, cleanup, err := s.archive(ctx, repo.FullName, sha, m.Publish.Directory)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer cleanup()
-	return s.cat.Publish(ctx, site, s.cfg.ID, origin, files)
+	r, err := s.cat.Publish(ctx, site, s.cfg.ID, origin, files)
+	if err != nil {
+		return nil, nil, err
+	}
+	return r, d, nil
 }
 
 func escapePath(p string) string {
