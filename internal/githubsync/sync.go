@@ -344,6 +344,7 @@ func (s *Sync) syncRepository(ctx context.Context, repo repository, name string)
 	// Who may see the site is the head's word, whatever production serves. A
 	// head without a manifest says nothing, and the last word stands.
 	if declared != nil {
+		claim(declared, site.Declared, s.now())
 		site.Declared = declared
 	}
 	if err := s.persistAndCollect(ctx, site); err != nil {

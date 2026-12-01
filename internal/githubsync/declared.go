@@ -3,6 +3,7 @@ package githubsync
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/lesomnus/page/internal/deploy"
 	"gopkg.in/yaml.v3"
@@ -26,9 +27,32 @@ func declared(m manifest, revision string) (*deploy.Declared, error) {
 		if err != nil {
 			return nil, err
 		}
-		d.Hosts = hosts
+		for _, h := range hosts {
+			d.Hosts = append(d.Hosts, deploy.HostClaim{Host: h})
+		}
 	}
 	return d, nil
+}
+
+// claim gives each name the head declares the moment of its claim: the one
+// the site's record keeps while the name stays declared, else now. A name the
+// head no longer declares is not carried, so declaring it again is a new
+// claim. A head that keeps its names leaves the record as it was, and the
+// unchanged site is not written again.
+func claim(next, prev *deploy.Declared, now time.Time) {
+	since := map[string]time.Time{}
+	if prev != nil {
+		for _, c := range prev.Hosts {
+			since[c.Host] = c.Since
+		}
+	}
+	for i := range next.Hosts {
+		if t, ok := since[next.Hosts[i].Host]; ok {
+			next.Hosts[i].Since = t
+		} else {
+			next.Hosts[i].Since = now
+		}
+	}
 }
 
 func resolve(n *yaml.Node) *yaml.Node {

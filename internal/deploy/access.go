@@ -3,6 +3,7 @@ package deploy
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -15,8 +16,18 @@ type Declared struct {
 	Revision string `json:"revision"`
 	// Access is nil when that manifest says nothing of access.
 	Access *Access `json:"access,omitempty"`
-	// Hosts is kept for a later change and read by nothing yet.
-	Hosts []string `json:"hosts,omitempty"`
+	// Hosts are the names the head asks to be served at, each with the
+	// moment the sync first saw it asked for (see HostClaim).
+	Hosts []HostClaim `json:"hosts,omitempty"`
+}
+
+// HostClaim is a name a site's head declares and since when, without a break,
+// it has declared it. The first claim keeps a name: where two sites declare one,
+// the earlier Since has it. A sync pass carries Since over while the head keeps
+// the name and forgets it with the name, so a later declaration is a new claim.
+type HostClaim struct {
+	Host  string    `json:"host"`
+	Since time.Time `json:"since"`
 }
 
 // Access is a site's own word on who may see it. Rules only allow; a request
@@ -38,7 +49,8 @@ type Rule struct {
 const (
 	maxRules     = 1000
 	maxRuleValue = 320
-	maxHosts     = 100
+	// MaxHosts bounds the names one site may declare.
+	MaxHosts = 8
 )
 
 // ValidateRules checks rules as a manifest or a deployment states them.
@@ -107,15 +119,22 @@ func plainValue(s string) bool {
 	return true
 }
 
-// ValidateHosts checks only the shape of hosts: a list of names.
+// ValidateHosts checks hosts as a manifest states them: at most MaxHosts
+// whole host names, lowercase, each once. Whether a deployment lets a site take
+// a name is its own question (PlanHosts), not the manifest's.
 func ValidateHosts(hosts []string) error {
-	if len(hosts) > maxHosts {
-		return fmt.Errorf("hosts: more than %d names", maxHosts)
+	if len(hosts) > MaxHosts {
+		return fmt.Errorf("hosts: more than %d names", MaxHosts)
 	}
+	seen := make(map[string]bool, len(hosts))
 	for i, h := range hosts {
-		if !plainValue(h) {
-			return fmt.Errorf("hosts[%d]: a host is a name without spaces", i)
+		if !ValidHost(h) {
+			return fmt.Errorf("hosts[%d]: a host is a lowercase DNS name such as docs.example.com", i)
 		}
+		if seen[h] {
+			return fmt.Errorf("hosts[%d]: named twice", i)
+		}
+		seen[h] = true
 	}
 	return nil
 }
@@ -132,7 +151,14 @@ func validateDeclared(d *Declared) error {
 			return fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
 	}
-	if err := ValidateHosts(d.Hosts); err != nil {
+	names := make([]string, len(d.Hosts))
+	for i, c := range d.Hosts {
+		if c.Since.IsZero() {
+			return fmt.Errorf("%w: hosts[%d]: claim without its moment", ErrInvalid, i)
+		}
+		names[i] = c.Host
+	}
+	if err := ValidateHosts(names); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	return nil

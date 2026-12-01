@@ -186,8 +186,23 @@ func (v *Verifier) Checks() int64 { return v.checks.Load() }
 // picks the issuer by the token's own `iss` among the issuers reading that
 // header, and verifies it with that issuer's keys only.
 func (v *Verifier) Identify(ctx context.Context, h http.Header) (*Identity, error) {
+	return v.IdentifyAmong(ctx, h, nil)
+}
+
+// IdentifyAmong is Identify with only the issuers accept names taken (nil
+// takes all). To it the others are not configured: their headers are not read,
+// and a token of theirs is ErrInvalid before any key is used or fetched.
+func (v *Verifier) IdentifyAmong(ctx context.Context, h http.Header, accept func(name string) bool) (*Identity, error) {
+	taken := func(is *issuer) bool { return accept == nil || accept(is.Name) }
 	header, value := "", ""
 	for _, name := range v.headers {
+		read := false
+		for _, is := range v.issuers {
+			read = read || (is.Header == name && taken(is))
+		}
+		if !read {
+			continue
+		}
 		if value = h.Get(name); value != "" {
 			header = name
 			break
@@ -202,6 +217,9 @@ func (v *Verifier) Identify(ctx context.Context, h http.Header) (*Identity, erro
 	}
 	key := sha256.Sum256([]byte(header + "\x00" + raw))
 	if id := v.cache.get(key, v.now()); id != nil {
+		if accept != nil && !accept(id.Issuer) {
+			return nil, fmt.Errorf("%w: of no issuer taken here", ErrInvalid)
+		}
 		return id, nil
 	}
 	iss, ok := unverifiedIssuer(raw)
@@ -217,6 +235,9 @@ func (v *Verifier) Identify(ctx context.Context, h http.Header) (*Identity, erro
 	}
 	if is == nil {
 		return nil, fmt.Errorf("%w: of no configured issuer", ErrInvalid)
+	}
+	if !taken(is) {
+		return nil, fmt.Errorf("%w: of no issuer taken here", ErrInvalid)
 	}
 	id, err := v.identify(ctx, is, raw)
 	if errors.Is(err, ErrUnavailable) {

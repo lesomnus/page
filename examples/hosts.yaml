@@ -1,0 +1,31 @@
+# Serving configuration where sites may take names of another domain.
+# A site's page.yaml names them (`hosts:`); this deployment says which names may
+# be taken and serves them on a second listener, and only there. DNS, TLS and
+# the sign-in gateway of such a name are the deployment's, outside page.
+listen: ":8080" # the base domain's sites and previews; never a taken host
+api_listen: "127.0.0.1:50051"
+base_domain: example.com
+storage:
+  bucket: page
+  prefix: page
+  region: us-east-1
+  endpoint: http://127.0.0.1:19090
+  path_style: true
+hosts:
+  listen: ":8082" # taken hosts and nothing else; unset: no taken host is served anywhere
+  allow: # regular expressions over the whole name; empty: none may be taken
+    - '^[a-z0-9-]+[.]example[.]io$'
+access:
+  issuers:
+    - name: staff
+      issuer: https://sso.example.com
+      audience: gateway
+      on: [base] # the listeners that take this issuer's tokens: base, hosts or both (the default)
+      allow:
+        - email: "*@example.com"
+    - name: guests
+      issuer: https://guests.example.io
+      audience: gateway
+      on: [hosts]
+  public: [welcome] # served with no sign-in on its production host and its taken hosts
+github: []

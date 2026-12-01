@@ -32,14 +32,20 @@ type Config struct {
 	RefreshInterval  time.Duration    `yaml:"refresh_interval"`
 	MetadataCache    metacache.Config `yaml:"metadata_cache"`
 	Access           Access           `yaml:"access"`
+	Hosts            Hosts            `yaml:"hosts"`
 }
 
-// hostBinding keeps only namespace ownership. Publication and release metadata
-// use a separate bounded cache; file inventories and bodies are not retained.
+// hostBinding keeps only namespace ownership and whether the name is the
+// site's production. Publication and release metadata use a separate bounded
+// cache; file inventories and bodies are not retained.
 type hostBinding struct {
 	site, owner, repository string
+	production              bool
 }
-type snapshot struct{ routes map[string]hostBinding }
+
+// snapshot is the host index: routes are the base domain's names, taken are
+// the names sites hold outside it, each for its own listener.
+type snapshot struct{ routes, taken map[string]hostBinding }
 
 type Handler struct {
 	catalog         *deploy.Catalog
@@ -50,6 +56,7 @@ type Handler struct {
 	cacheRevisionMu sync.Mutex
 	cacheRevision   uint64
 	gate            *gate
+	allowHosts      deploy.HostPatterns
 	now             func() time.Time
 }
 
@@ -82,11 +89,15 @@ func New(catalog *deploy.Catalog, config Config) (*Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("serving: %w", err)
 	}
+	allowHosts, err := config.Hosts.Patterns()
+	if err != nil {
+		return nil, fmt.Errorf("serving: %w", err)
+	}
 	metadata, err := metacache.New(config.MetadataCache)
 	if err != nil {
 		return nil, fmt.Errorf("serving: metadata cache: %w", err)
 	}
-	return &Handler{catalog: catalog, config: config, metadata: metadata, cacheRevision: catalog.PublicationRevision(), gate: gate, now: time.Now}, nil
+	return &Handler{catalog: catalog, config: config, metadata: metadata, cacheRevision: catalog.PublicationRevision(), gate: gate, allowHosts: allowHosts, now: time.Now}, nil
 }
 
 // Close stops local cache maintenance after the HTTP server has stopped.
@@ -119,8 +130,9 @@ func (h *Handler) refreshNamespace(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("serving: plan previews: %w", err)
 	}
-	next := &snapshot{routes: make(map[string]hostBinding)}
+	next := &snapshot{routes: make(map[string]hostBinding), taken: make(map[string]hostBinding)}
 	bindings := make(map[string]hostBinding, len(sites))
+	byName := make(map[string]*deploy.Site, len(sites))
 	add := func(host string, binding hostBinding) error {
 		if !validHostname(host) {
 			return errors.New("serving: invalid generated hostname")
@@ -132,9 +144,11 @@ func (h *Handler) refreshNamespace(ctx context.Context) error {
 		return nil
 	}
 	for _, site := range sites {
-		binding := hostBinding{site.Name, site.Owner, site.RepositoryID}
+		binding := hostBinding{site.Name, site.Owner, site.RepositoryID, false}
 		bindings[site.Name] = binding
+		byName[site.Name] = site
 		if !site.Disabled && site.Production != "" {
+			binding.production = true
 			if err := add(deploy.Host(h.config.BaseDomain, h.config.PreviewStyle, site.Name, ""), binding); err != nil {
 				return err
 			}
@@ -147,6 +161,18 @@ func (h *Handler) refreshNamespace(ctx context.Context) error {
 		if err := add(preview.Host, bindings[preview.Site]); err != nil {
 			return err
 		}
+	}
+	// A name a site may not have, or another site claimed first, is that
+	// site's problem (page status); it never fails the index. Taken hosts are
+	// production's and have no previews.
+	for _, held := range deploy.PlanHosts(sites, h.config.BaseDomain, h.allowHosts).Held {
+		site := byName[held.Site]
+		if site.Disabled || site.Production == "" {
+			continue
+		}
+		binding := bindings[held.Site]
+		binding.production = true
+		next.taken[held.Host] = binding
 	}
 	// The periodic source read supplies the disk tier. It does not count as
 	// an HTTP access or keep idle decoded values resident in memory.
@@ -236,7 +262,11 @@ func (h *Handler) run(ctx context.Context, retryInitial time.Duration) error {
 	}
 }
 
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// ServeHTTP is the base domain's listener: production and preview names of
+// sites under base_domain, never a taken host.
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.serve(w, r, onBase) }
+
+func (h *Handler) serve(w http.ResponseWriter, r *http.Request, on listener) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -252,7 +282,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "publication metadata unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	binding, ok := s.routes[host]
+	index := s.routes
+	if on == onHosts {
+		index = s.taken
+	}
+	binding, ok := index[host]
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -276,10 +310,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, revision := site.Production, ""
-	production := host == deploy.Host(h.config.BaseDomain, h.config.PreviewStyle, site.Name, "")
+	// What the host was indexed as says whether it is production's: the
+	// site's name under the base domain, or a name the site holds elsewhere.
+	production := binding.production
 	// Who asks is decided before anything of the release is read, for the
 	// production host, every preview and the previous production's assets.
-	private, ok := h.gate.admit(w, r, site, production)
+	private, ok := h.gate.admit(w, r, site, production, on)
 	if !ok {
 		return
 	}
@@ -557,17 +593,7 @@ func isNavigation(r *http.Request, p string) bool {
 	return false
 }
 
-func validHostname(host string) bool {
-	if len(host) == 0 || len(host) > 253 || net.ParseIP(host) != nil {
-		return false
-	}
-	for _, part := range strings.Split(host, ".") {
-		if !deploy.ValidName(part) {
-			return false
-		}
-	}
-	return true
-}
+func validHostname(host string) bool { return deploy.ValidHost(host) }
 
 func requestHost(value string) (string, bool) {
 	if strings.Contains(value, ":") {
