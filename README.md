@@ -128,7 +128,8 @@ access:
 ```
 
 서버 설정의 `access`는 요청자를 확인하는 방법(OIDC issuer), issuer별 공통 허용,
-로그인 없이 제공할 사이트를 정한다. page는 요청 헤더의 ID token을 직접 검증하고
+로그인 없이 제공할 사이트를 정한다. 서버가 issuer의 공개 이름에 닿지 않으면 `jwks`로
+내부 네트워크의 키 주소를 적어 discovery 없이 키를 가져온다. page는 요청 헤더의 ID token을 직접 검증하고
 토큰이 없거나 유효하지 않으면 `401`, 맞는 규칙이 없으면 `403`을 반환한다. issuer를
 설정하지 않으면 지금처럼 모두 제공하지만 `access`를 적은 사이트는 `503`으로 막는다.
 [매니페스트 예시](examples/manifest.yaml), [서버 설정 예시](examples/access.yaml),

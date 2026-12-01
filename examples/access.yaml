@@ -20,7 +20,11 @@ access:
       allow: # the common allow for whoever this issuer signed in
         - email: "*@example.com"
     - name: guests
-      issuer: https://guests.example.io
+      issuer: https://guests.example.io # `iss` is still compared with this exactly
       audience: gateway
+      # Optional: fetch the keys here and make no discovery, for a server that
+      # cannot reach the issuer's public name. Whoever answers at this address
+      # decides who is who: keep it inside the deployment's own network.
+      jwks: http://issuer.internal:4444/.well-known/jwks.json
   public: [welcome] # served with no sign-in on their production host (and hosts they take)
 github: []

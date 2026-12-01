@@ -258,12 +258,20 @@ access:
       issuer: https://guests.example.io
       audience: gateway
       on: [hosts]
+      jwks: http://issuer.internal:4444/.well-known/jwks.json   # 선택. 키의 위치, discovery 없음
   public: [welcome]                       # 로그인 없이 제공하는 사이트
 ```
 
 `on`은 `base`(기본 listener)와 `hosts`([두 번째 listener](#다른-도메인의-이름)) 중 이 issuer의
 토큰을 받는 곳이며 생략하면 둘 다다. issuer가 `on`에 없는 listener에서 그 토큰은 설정하지 않은
 issuer의 토큰처럼 `401`이며, 키를 쓰거나 가져오지 않는다.
+
+`jwks`를 적으면 그 issuer에는 discovery를 하지 않고 키를 그 주소에서 가져온다. issuer의 공개
+이름이 tunnel이나 CDN을 거쳐 나가 서버에서는 닿지 않지만 issuer의 키 endpoint가 같은 내부
+네트워크에 있을 때 쓴다. 키를 가져오는 간격·갱신·시작 시 요청·오류는 discovery로 찾은 키와 같고,
+토큰의 `iss`는 여전히 `issuer`와 정확히 같아야 한다. `http`·`https` URL만 받으며 `http`도
+받는다. 그 주소에서 답하는 쪽이 누가 누구인지 정하므로 배포 자신의 네트워크 안의 주소여야 한다.
+서빙을 시작할 때 issuer마다 키를 어디서 가져오는지(`discovery` 또는 그 주소) 로그에 남긴다.
 
 [전체 예시](../examples/access.yaml). `header`가 `Authorization`이 아니면 값은 토큰 자체이거나
 `Bearer <jwt>`다. 토큰의 `iss`로 issuer를 고르고 그 issuer의 키로만 서명·`iss`·`aud`·`exp`를

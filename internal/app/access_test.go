@@ -119,3 +119,14 @@ func TestAccessExampleLoads(t *testing.T) {
 		t.Fatalf("examples/access.yaml: %+v %v", c.Access, e)
 	}
 }
+
+func TestIssuerKeysFromANamedAddress(t *testing.T) {
+	c, e := Load(configFile(t, "access:\n  issuers:\n    - name: guests\n      issuer: https://guests.example.io\n      audience: gateway\n      jwks: http://issuer.internal:4444/.well-known/jwks.json\n"))
+	if e != nil || c.Access.Issuers[0].JWKS != "http://issuer.internal:4444/.well-known/jwks.json" {
+		t.Fatalf("jwks: %+v %v", c.Access.Issuers, e)
+	}
+	_, e = Load(configFile(t, "access:\n  issuers:\n    - name: guests\n      issuer: https://guests.example.io\n      audience: gateway\n      jwks: issuer.internal:4444/keys\n"))
+	if e == nil || !strings.Contains(e.Error(), "issuers[0]: jwks") {
+		t.Fatalf("jwks not a URL: %v", e)
+	}
+}

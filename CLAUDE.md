@@ -23,8 +23,8 @@ of GitHub and of the SQL scaffold. See README.md and docs/mvp.md.
   Publication invalidates mutable metadata; leases expire on every request.
   It never downloads from a source or makes retention decisions.
 - `internal/idtoken`: OpenID Connect ID token verification through go-oidc
-  with its own key set (fetches bounded per issuer), discovery begun when serving
-  starts, and a bounded cache of verified tokens. No policy;
+  with its own key set (fetches bounded per issuer), discovery (or the issuer's
+  configured `jwks` address, then no discovery) begun when serving starts, and a bounded cache of verified tokens. No policy;
   serving's access gate owns the rules.
 - `internal/api`: directly implements generated Site/Deployment Get/List over
   the catalog. No SQL Sink, driver binding or generated mutation stack.
