@@ -12,4 +12,5 @@ access:
     - group: acme-partners # a name among the token's groups
     - email: bob@example.com # a rule may name the issuer it is about
       issuer: guests
-# hosts: [docs.example.io] # kept for a later change; nothing reads it yet
+hosts: # whole names, lowercase, at most eight; served where the deployment allows them
+  - docs.example.io

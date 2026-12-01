@@ -19,7 +19,7 @@ of GitHub and of the SQL scaffold. See README.md and docs/mvp.md.
   mutable freshness revalidation and atomic disposable disk records. Freshness
   expiry does not delete entries. Keep source/writer reads outside this cache.
 - `internal/serving`: hostname ownership plus bounded Site/compact-release/route
-  metadata caches. Never retain complete file inventories or response bodies.
+  metadata caches, shared by the base listener and the taken-hosts listener. Never retain complete file inventories or response bodies.
   Publication invalidates mutable metadata; leases expire on every request.
   It never downloads from a source or makes retention decisions.
 - `internal/idtoken`: OpenID Connect ID token verification through go-oidc
@@ -82,6 +82,15 @@ Who may see a site is the production head's `access`, kept with its commit in
 site.json `declared`; a release, pin, promotion or rollback never carries it, and
 only the head's manifest is interpreted for it. Serving decides access after
 loading the Site and before any release, preview or asset-lease lookup.
+
+Names outside base_domain are the head's `hosts`, each kept with the moment a
+sync first saw it declared (`since`, carried while declared, so an unchanged
+head writes nothing). The first claim keeps a name (ties by site name);
+deploy.PlanHosts decides, shared by serving and status, and never fails: a
+clash, a name under base_domain or one `hosts.allow` refuses is a problem of
+that site's name, never an index error. Taken hosts are production only and
+served only by the `hosts.listen` listener; production is what the host was
+indexed as, never a comparison with `<site>.<base_domain>`.
 
 Validate pages.json before writing the completion manifest. Route settings
 belong to the release. Previous-production asset leases expose only explicitly

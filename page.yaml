@@ -18,6 +18,8 @@ storage:
 # Sign-in checked by page (OIDC ID tokens) and sites served without it:
 # see examples/access.yaml. Without access.issuers every site is served,
 # except a site whose page.yaml declares access (503).
+# Names of other domains that sites take, served on a second listener:
+# see examples/hosts.yaml. Without hosts.listen none is served.
 # Run `page serve` independently, or configure sources and use `page run`.
 # Tokens default to GITHUB_TOKEN; per-source token: ${SOURCE_TOKEN} also works.
 # Source asset_retention defaults to 24h; see examples/github.yaml.

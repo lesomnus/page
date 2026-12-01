@@ -236,7 +236,7 @@ func TestSiteKeepsItsDeclaration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := siteFor(r)
-	s.Declared = &Declared{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "*@example.com"}, {Group: "ops", Issuer: "staff"}}}, Hosts: []string{"docs.example.io"}}
+	s.Declared = &Declared{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "*@example.com"}, {Group: "ops", Issuer: "staff"}}}, Hosts: []HostClaim{{Host: "docs.example.io", Since: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}}}
 	if err = c.SaveSite(ctx, s); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,10 @@ func TestSiteKeepsItsDeclaration(t *testing.T) {
 		{Access: &Access{Allow: []Rule{}}},
 		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "a@example.com", Group: "ops"}}}},
 		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "a*@example.com"}}}},
-		{Revision: "commit-1", Hosts: []string{"docs example"}},
+		{Revision: "commit-1", Hosts: []HostClaim{{Host: "docs example", Since: time.Now()}}},
+		{Revision: "commit-1", Hosts: []HostClaim{{Host: "Docs.example.io", Since: time.Now()}}},
+		{Revision: "commit-1", Hosts: []HostClaim{{Host: "docs.example.io"}}},
+		{Revision: "commit-1", Hosts: []HostClaim{{Host: "docs.example.io", Since: time.Now()}, {Host: "docs.example.io", Since: time.Now()}}},
 	} {
 		s := siteFor(r)
 		s.Declared = bad

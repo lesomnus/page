@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lesomnus/page/internal/deploy"
 	"github.com/lesomnus/page/internal/storage"
@@ -52,8 +53,8 @@ func TestDeclaredForms(t *testing.T) {
 			} else if d.Access == nil || d.Access.Inherit != *tt.inherit || !reflect.DeepEqual(d.Access.Allow, tt.allow) {
 				t.Fatalf("got %+v, want inherit %v allow %+v", d.Access, *tt.inherit, tt.allow)
 			}
-			if !reflect.DeepEqual(d.Hosts, tt.hosts) {
-				t.Fatalf("hosts %v, want %v", d.Hosts, tt.hosts)
+			if got := hostNames(d); !reflect.DeepEqual(got, tt.hosts) {
+				t.Fatalf("hosts %v, want %v", got, tt.hosts)
 			}
 		})
 	}
@@ -77,6 +78,19 @@ var invalidDeclarations = []struct{ name, body string }{
 	{"key given twice", "access:\n  allow:\n    - group: ops\n      group: dev\n"},
 	{"hosts not a list", "hosts: docs.example.io\n"},
 	{"host not a string", "hosts: [docs.example.io, 3]\n"},
+	{"host not lowercase", "hosts: [Docs.example.io]\n"},
+	{"host not a DNS name", "hosts: [docs_site.example.io]\n"},
+	{"host an address", "hosts: [192.0.2.1]\n"},
+	{"host named twice", "hosts: [docs.example.io, docs.example.io]\n"},
+	{"more than eight hosts", "hosts: [a.example.io, b.example.io, c.example.io, d.example.io, e.example.io, f.example.io, g.example.io, h.example.io, i.example.io]\n"},
+}
+
+func hostNames(d *deploy.Declared) []string {
+	var names []string
+	for _, c := range d.Hosts {
+		names = append(names, c.Host)
+	}
+	return names
 }
 
 func TestInvalidDeclarationsAreRefused(t *testing.T) {
@@ -129,7 +143,11 @@ func TestHeadDeclarationIsTheSitesAndOnlyTheHeadIsRead(t *testing.T) {
 	if site.Aliases[deploy.AliasToken("branch", "refs/heads/feature/login")].Revision != sha(4) {
 		t.Fatal("preview with an uninterpreted access was not published")
 	}
-	want := &deploy.Declared{Revision: sha(2), Access: &deploy.Access{Inherit: false, Allow: []deploy.Rule{{Email: "alice@example.com"}}}, Hosts: []string{"docs.example.io"}}
+	since := declaredOf(t, cat).Hosts[0].Since
+	if since.IsZero() {
+		t.Fatal("a claim without its moment")
+	}
+	want := &deploy.Declared{Revision: sha(2), Access: &deploy.Access{Inherit: false, Allow: []deploy.Rule{{Email: "alice@example.com"}}}, Hosts: []deploy.HostClaim{{Host: "docs.example.io", Since: since}}}
 	if got := declaredOf(t, cat); !reflect.DeepEqual(got, want) {
 		t.Fatalf("declared %+v, want %+v", got, want)
 	}
@@ -199,6 +217,69 @@ func TestHeadDeclarationIsTheSitesAndOnlyTheHeadIsRead(t *testing.T) {
 	}
 }
 
+func TestHostClaimKeepsItsMoment(t *testing.T) {
+	ctx := context.Background()
+	f, api := fixture(t)
+	f.mu.Lock()
+	f.manifests[sha(2)] = plainManifest + "hosts: [docs.example.io, report.example.io]\n"
+	f.mu.Unlock()
+	cat := deploy.New(storage.NewMemory())
+	cfg := config(api.URL)
+	pass := func(at time.Time) *deploy.Site {
+		t.Helper()
+		s := newSync(t, cat, cfg)
+		s.now = func() time.Time { return at }
+		mustOnce(t, s)
+		return getSite(t, cat)
+	}
+	claims := func(site *deploy.Site) map[string]time.Time {
+		out := map[string]time.Time{}
+		for _, c := range site.Declared.Hosts {
+			out[c.Host] = c.Since
+		}
+		return out
+	}
+	t1 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	site := pass(t1)
+	if got := claims(site); !reflect.DeepEqual(got, map[string]time.Time{"docs.example.io": t1, "report.example.io": t1}) {
+		t.Fatalf("first claims: %v", got)
+	}
+
+	// A later pass over the same head keeps the moment and writes nothing.
+	key := deploy.SiteKey("foo")
+	before, err := cat.Store.Stat(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := pass(t1.Add(time.Hour))
+	if got := claims(again); got["docs.example.io"] != t1 || got["report.example.io"] != t1 || !again.UpdatedAt.Equal(site.UpdatedAt) {
+		t.Fatalf("later pass: %v, updated %v then %v", got, site.UpdatedAt, again.UpdatedAt)
+	}
+	if after, err := cat.Store.Stat(ctx, key); err != nil || after.ETag != before.ETag || !after.Modified.Equal(before.Modified) {
+		t.Fatalf("an unchanged claim rewrote site.json: %+v then %+v %v", before, after, err)
+	}
+
+	// A new head that drops a name lets it go; the one it keeps keeps its moment.
+	f.mu.Lock()
+	f.head = sha(3)
+	f.branches["main"] = sha(3)
+	f.manifests[sha(3)] = plainManifest + "hosts: [report.example.io]\n"
+	f.mu.Unlock()
+	t3 := t1.Add(2 * time.Hour)
+	if got := claims(pass(t3)); !reflect.DeepEqual(got, map[string]time.Time{"report.example.io": t1}) {
+		t.Fatalf("dropped name: %v", got)
+	}
+
+	// Declared again, the name is a new claim.
+	f.mu.Lock()
+	f.manifests[sha(3)] = plainManifest + "hosts: [docs.example.io, report.example.io]\n"
+	f.mu.Unlock()
+	t4 := t1.Add(3 * time.Hour)
+	if got := claims(pass(t4)); !reflect.DeepEqual(got, map[string]time.Time{"docs.example.io": t4, "report.example.io": t1}) {
+		t.Fatalf("declared again: %v", got)
+	}
+}
+
 func TestManifestExampleParses(t *testing.T) {
 	data, err := os.ReadFile("../../examples/manifest.yaml")
 	if err != nil {
@@ -209,7 +290,7 @@ func TestManifestExampleParses(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, err := declared(m, sha(1))
-	if err != nil || d.Access == nil || d.Access.Inherit || len(d.Access.Allow) != 4 || m.Publish.Directory != "dist" {
+	if err != nil || d.Access == nil || d.Access.Inherit || len(d.Access.Allow) != 4 || m.Publish.Directory != "dist" || !reflect.DeepEqual(hostNames(d), []string{"docs.example.io"}) {
 		t.Fatalf("examples/manifest.yaml: %+v %v", d, err)
 	}
 }

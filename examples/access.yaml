@@ -22,5 +22,5 @@ access:
     - name: guests
       issuer: https://guests.example.io
       audience: gateway
-  public: [welcome] # served on their production host with no sign-in
+  public: [welcome] # served with no sign-in on their production host (and hosts they take)
 github: []

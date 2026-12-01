@@ -24,6 +24,9 @@ type AccessIssuer struct {
 	// Allow is the common allow for whoever this issuer signed in; a site
 	// keeps it out with `inherit: false`.
 	Allow []deploy.Rule `yaml:"allow,omitempty"`
+	// On names the listeners that take this issuer's tokens: `base`, `hosts`
+	// or both, the default. Elsewhere its tokens are as no issuer's.
+	On []string `yaml:"on,omitempty"`
 }
 
 // Validate checks the configuration without any request to an issuer.
@@ -37,10 +40,14 @@ type gate struct {
 	verifier *idtoken.Verifier // nil: no issuer configured
 	common   map[string][]deploy.Rule
 	public   map[string]bool
+	on       [listeners]map[string]bool // the issuers each listener takes
 }
 
 func newGate(a Access) (*gate, error) {
 	g := &gate{common: map[string][]deploy.Rule{}, public: map[string]bool{}}
+	for l := range g.on {
+		g.on[l] = map[string]bool{}
+	}
 	for i, name := range a.Public {
 		if !deploy.ValidName(name) {
 			return nil, fmt.Errorf("access.public[%d]: not a site name", i)
@@ -64,6 +71,13 @@ func newGate(a Access) (*gate, error) {
 				return nil, fmt.Errorf("%s[%d]: a common allow is its issuer's already; it names no issuer", field, j)
 			}
 		}
+		on, err := issuerListeners(is.On)
+		if err != nil {
+			return nil, fmt.Errorf("access.issuers[%d].on: %w", i, err)
+		}
+		for _, l := range on {
+			g.on[l][is.Name] = true
+		}
 		issuers = append(issuers, is.Issuer)
 		g.common[is.Name] = is.Allow
 	}
@@ -73,6 +87,24 @@ func newGate(a Access) (*gate, error) {
 	}
 	g.verifier = v
 	return g, nil
+}
+
+func issuerListeners(names []string) ([]listener, error) {
+	if len(names) == 0 {
+		return []listener{onBase, onHosts}, nil
+	}
+	var out []listener
+	for _, name := range names {
+		i := slices.Index(listenerNames[:], name)
+		if i < 0 {
+			return nil, errors.New("a listener is base or hosts")
+		}
+		if slices.Contains(out, listener(i)) {
+			return nil, errors.New("a listener is named twice")
+		}
+		out = append(out, listener(i))
+	}
+	return out, nil
 }
 
 // Answers of the gate. 401 asks for a sign-in; 403 is page's own refusal of
@@ -99,7 +131,9 @@ func declaresAccess(site *deploy.Site) bool {
 
 // admit answers the request itself when the site may not be shown. When it
 // may, private says whether the response must stay out of shared caches.
-func (g *gate) admit(w http.ResponseWriter, r *http.Request, site *deploy.Site, production bool) (private, ok bool) {
+// A token of an issuer that is not on the listener the request arrived at is
+// refused as one of an issuer nobody configured.
+func (g *gate) admit(w http.ResponseWriter, r *http.Request, site *deploy.Site, production bool, on listener) (private, ok bool) {
 	if production && g.public[site.Name] {
 		return false, true
 	}
@@ -112,7 +146,8 @@ func (g *gate) admit(w http.ResponseWriter, r *http.Request, site *deploy.Site, 
 		}
 		return false, true
 	}
-	id, err := g.verifier.Identify(r.Context(), r.Header)
+	taken := g.on[on]
+	id, err := g.verifier.IdentifyAmong(r.Context(), r.Header, func(name string) bool { return taken[name] })
 	switch {
 	case errors.Is(err, idtoken.ErrUnavailable):
 		// The verifier logs an unreachable issuer, at most once a minute.

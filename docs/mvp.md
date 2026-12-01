@@ -91,7 +91,7 @@ publish:
 스키마 버전은 1이고 게시 디렉터리는 레포 내 상대 경로이며 `.`도 허용한다. 배포 파일과 게시 파일은
 같은 전체 SHA에서 읽는다. 알 수 없는 필드·중복 키·여러 YAML 문서·64 KiB 초과 파일은 거부한다.
 `access`와 `hosts`는 운영 ref의 head에서만 해석·검증하고 다른 커밋에서는 받아들이기만 한다
-([누가 볼 수 있는가](#누가-볼-수-있는가)).
+([누가 볼 수 있는가](#누가-볼-수-있는가), [다른 도메인의 이름](#다른-도메인의-이름)).
 
 기본 배포 설정은 `page.yaml`만 읽는다. 없으면 해당 커밋은 배포 대상에서 제외한다.
 `manifest_path`로 다른 경로를 명시한 경우에는 그 파일만 읽으며 자동 fallback은 없다.
@@ -117,7 +117,8 @@ sources/github-acme/sites/foo/releases/<release-id>/
 ```
 
 `owner`는 수명주기 소유자이며 `origin`은 소스 종류·레포 ID·커밋·게시 디렉터리다.
-`site.json`의 `declared`에는 운영 ref head의 `access`·`hosts`와 그 커밋을 기록한다.
+`site.json`의 `declared`에는 운영 ref head의 `access`·`hosts`와 그 커밋을, `hosts`의 이름마다
+sync가 그 선언을 처음 본 시각(`since`)을 기록한다.
 Storage의 `release.json`은 서버가 작성하는 완료 manifest이며 앱의 `page.yaml`과 별개다.
 내부 release ID와 Git SHA는 다른 식별자다. 파일 metadata에는 MIME·크기·SHA-256을,
 사이트 객체에는 운영·preview 참조와 GC 대기 상태를 기록한다.
@@ -229,7 +230,7 @@ access:
   잘못된 규칙이다. `email` 규칙은 토큰의 `email_verified`가 `true`일 때만 맞는다.
 - `inherit: false`면 배포의 공통 허용을 적용하지 않는다. 규칙 없이 `inherit: false`만
   두면 아무도 볼 수 없다. 오류가 아니라 그 뜻이다.
-- `hosts`(이름 목록)는 이후 변경을 위해 받아 기록만 하며 아직 아무것도 읽지 않는다.
+- `hosts`는 [다른 도메인의 이름](#다른-도메인의-이름)에서 다룬다.
 
 사이트를 다스리는 규칙은 운영 ref(기본 브랜치 또는 설정한 `branch`) head의 것이며 운영
 호스트와 모든 preview에 함께 적용한다. head를 읽는 sync 패스마다 `site.json`의 `declared`에
@@ -250,13 +251,19 @@ access:
       issuer: https://sso.example.com     # 토큰의 `iss`. 키는 discovery로 찾는다
       audience: gateway                   # 토큰의 `aud`에 있어야 한다
       header: Authorization               # 토큰 위치. 기본값이며 `Bearer <jwt>`
+      on: [base]                          # 이 issuer의 토큰을 받는 listener. 기본은 둘 다
       allow:                              # 이 issuer로 로그인한 사람의 공통 허용
         - email: "*@example.com"
     - name: guests
       issuer: https://guests.example.io
       audience: gateway
+      on: [hosts]
   public: [welcome]                       # 로그인 없이 제공하는 사이트
 ```
+
+`on`은 `base`(기본 listener)와 `hosts`([두 번째 listener](#다른-도메인의-이름)) 중 이 issuer의
+토큰을 받는 곳이며 생략하면 둘 다다. issuer가 `on`에 없는 listener에서 그 토큰은 설정하지 않은
+issuer의 토큰처럼 `401`이며, 키를 쓰거나 가져오지 않는다.
 
 [전체 예시](../examples/access.yaml). `header`가 `Authorization`이 아니면 값은 토큰 자체이거나
 `Bearer <jwt>`다. 토큰의 `iss`로 issuer를 고르고 그 issuer의 키로만 서명·`iss`·`aud`·`exp`를
@@ -279,8 +286,8 @@ access:
 
 호스트를 모르면 지금처럼 `404`이며 토큰을 보기 전에 정한다. 그다음 사이트 기록으로 판정한다.
 
-- `public`에 있는 사이트는 운영 호스트에서만 토큰 없이 제공한다. 그 사이트의 preview는 다른
-  사이트와 같이 토큰을 요구한다.
+- `public`에 있는 사이트는 운영 호스트와 [가진 이름](#다른-도메인의-이름)에서만 토큰 없이
+  제공한다. 그 사이트의 preview는 다른 사이트와 같이 토큰을 요구한다.
 - 그 밖에는 토큰을 검증하고, 사이트 규칙이 맞거나 `inherit: false`가 아닐 때 그 issuer의 공통
   허용이 맞으면 제공한다. 이전 운영 릴리스의 불변 자산, HEAD와 Range도 같은 판정을 따른다.
 - 토큰이 없거나 형식이 잘못되었거나 만료되었거나 설정하지 않은 issuer의 것이거나 검증에
@@ -307,6 +314,71 @@ page 앞의 gateway는 로그인한 사람의 ID token을 설정한 헤더로 �
 `serve`는 사이트의 `access`를 모르고 모두 제공하므로, `serve`(또는 `run`)를 먼저 올린 뒤 사이트가
 `access`를 선언하게 한다.
 
+## 다른 도메인의 이름
+
+사이트는 `<사이트>.<base_domain>`에서 제공한다. base domain이 배포의 내부 네트워크에서만 닿는
+경우처럼 일부 사이트를 다른 도메인의 이름으로도 제공하려면, GitHub Pages의 `CNAME`처럼 사이트가
+저장소에 이름을 적고 배포가 받을 이름과 그 경로를 정한다.
+
+```yaml
+# 사이트 저장소의 page.yaml
+hosts:
+  - report.example.io
+```
+
+```yaml
+# 서버 설정
+hosts:
+  listen: ":8082"                              # 두 번째 listener. 없으면 어떤 이름도 제공하지 않는다
+  allow: ['^[a-z0-9-]+[.]example[.]io$']       # 사이트가 가질 수 있는 이름. 비우면 없다
+```
+
+[전체 예시](../examples/hosts.yaml).
+
+- `hosts`는 소문자의 온전한 DNS 이름 목록이며 최대 8개, 같은 이름을 두 번 쓸 수 없다. 운영 ref
+  head의 것만 읽으며 잘못되면 잘못된 `access`처럼 그 저장소의 패스가 실패한다.
+- `allow`는 이름 전체에 맞춰야 하는 정규식이다(앞뒤에 `^`·`$`가 없어도 전체를 비교한다).
+- 먼저 선언한 사이트가 이름을 가진다. sync는 head가 선언한 이름마다 처음 본 시각(`since`)을
+  `site.json`에 남기고, head가 이름을 빼면 그 시각을 잊는다. 다시 선언하면 새 선언이다. 같은
+  head를 다시 읽는 패스는 시각을 그대로 두므로 `site.json`을 다시 쓰지 않는다.
+- 두 사이트가 한 이름을 선언하면 `since`가 이른 사이트가 갖고 같으면 사이트 이름 순서로 정한다.
+  다른 사이트는 그 이름의 문제로 남는다. base domain과 같거나 그 아래의 이름(사이트와 preview의
+  자리), `allow`가 받지 않는 이름도 그 이름의 문제다. 어떤 경우에도 호스트 인덱스 갱신은 실패하지
+  않으며 다른 이름·사이트는 그대로 제공한다.
+- 비활성화한 사이트는 운영 이름처럼 가진 이름을 유지하며 그 이름으로 아무것도 제공하지 않는다.
+
+두 번째 listener는 사이트가 가진 이름만 제공하며 그 사이트의 운영 배포다. 판정은 다른 요청과
+같다([요청 판정](#요청-판정)). 사이트 규칙, issuer의 공통 허용, `public`을 따르고 토큰은 `on`에
+`hosts`가 있는 issuer의 것만 받는다. `public` 사이트는 가진 이름에서도 토큰 없이 제공한다. 이전
+운영 릴리스의 불변 자산도 운영 호스트에서처럼 제공한다. 가진 이름에는 preview가 없다.
+
+| listener | 요청 호스트 | 응답 |
+|---|---|---|
+| 기본(`listen`) | `<사이트>.<base_domain>`, preview 이름 | 지금과 같다 |
+| 기본(`listen`) | 사이트가 가진 이름 | `404` |
+| 두 번째(`hosts.listen`) | 사이트가 가진 이름 | 그 사이트의 운영 배포 |
+| 두 번째(`hosts.listen`) | `<사이트>.<base_domain>`, preview 이름, 그 밖의 이름 | `404` |
+
+`hosts.listen`이 없으면 선언은 기록하고 `page status`에 보이지만 어디서도 제공하지 않는다.
+
+`page status`는 사이트마다 가진 이름과 그 `since`(`hosts`), 갖지 못한 이름과 이유(`hostProblems`:
+base domain 아래, 배포가 받지 않는 이름, 다른 사이트가 언제부터 가진 이름, `hosts.listen`이 없어
+제공하지 않음)를 표시한다.
+
+### 배포가 할 일
+
+이름은 배포가 경로를 만들어야 닿으므로 사이트가 이름을 선언하는 것만으로는 아무것도 열리지 않는다.
+배포는 `allow`에 받을 이름을 정하고, 받은 이름마다 다음을 준비한다.
+
+- 그 이름의 DNS 레코드와 인증서(TLS는 page 밖에서 종료한다).
+- 그 이름의 요청을 두 번째 listener로 보내는 경로. 기본 listener로 보내면 `404`다.
+- public이 아닌 사이트라면 그 도메인의 로그인 gateway. base domain의 로그인 쿠키는 다른 도메인에
+  전달되지 않으므로 그 도메인에서 로그인시키고, `on`에 `hosts`가 있는 issuer의 ID token을 설정한
+  헤더로 넘긴다. [앞단 gateway](#배포-순서와-앞단-gateway)와 같이 `401`만 로그인으로 바꾼다.
+
+이 변경 이전의 `serve`는 `hosts`를 읽지 않으므로 두 번째 listener를 연 page를 먼저 올린 뒤 경로를
+만든다. 두 번째 listener를 인터넷에 열 때 그 앞에 둔 gateway가 다른 이름을 보내지 않게 한다.
+
 ## HTTP와 DNS/TLS
 
 Host를 정확히 매칭하고 GET/HEAD, directory index, MIME, ETag/Last-Modified,
@@ -320,6 +392,9 @@ Host를 정확히 매칭하고 GET/HEAD, directory index, MIME, ETag/Last-Modifi
 DNS와 TLS wildcard의 범위는 다르며 `*.example.com` 인증서는
 `preview.foo.example.com`을 덮지 않는다.
 [인증서 범위 참고](https://docs.aws.amazon.com/acm/latest/userguide/acm-certificate-characteristics.html)
+
+사이트가 가진 다른 도메인의 이름은 두 번째 listener로 보내며 DNS·인증서도 배포가 준비한다
+([다른 도메인의 이름](#다른-도메인의-이름)).
 
 TLS는 기존 reverse proxy나 LB에서 준비한 인증서로 종료한다. 자체 TLS·인증서 발급
 자동화와 DNS 응답 서버는 포함하지 않는다. GC 유예는 metadata 재조회 지연과 긴

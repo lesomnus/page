@@ -71,6 +71,10 @@ Forward only `POST /webhooks/github` to that port through HTTPS and keep the
 static-serving and gRPC routes under their existing access policy. See
 [notification configuration](mvp.md#변경-알림과-재확인) for events, limits and
 the independent source polling fallback.
+Names of other domains that sites take are served only on `hosts.listen`
+(8082 in the examples); route only the names `hosts.allow` admits to that port,
+with their own DNS, certificates and sign-in gateway. See
+[names of other domains](mvp.md#다른-도메인의-이름).
 
 The server currently has no dedicated health URL. Its `/` response depends on
 the Host and published site, so an ordinary Kubernetes HTTP probe can receive

@@ -41,6 +41,7 @@ type Config struct {
 	WebhookListen    string              `yaml:"webhook_listen"`
 	WebhookSecret    string              `yaml:"webhook_secret"`
 	Access           serving.Access      `yaml:"access"`
+	Hosts            serving.Hosts       `yaml:"hosts"`
 	Storage          storage.S3Config    `yaml:"storage"`
 	GitHub           []githubsync.Config `yaml:"github"`
 }
@@ -78,6 +79,9 @@ func Load(name string) (Config, error) {
 		return c, errors.New("webhook_secret or GITHUB_WEBHOOK_SECRET is required when webhook_listen is enabled")
 	}
 	if e = c.Access.Validate(); e != nil {
+		return c, e
+	}
+	if e = c.Hosts.Validate(); e != nil {
 		return c, e
 	}
 	seen := map[string]bool{}
@@ -241,7 +245,7 @@ func Serve(ctx context.Context, c Config, catalog *deploy.Catalog) error {
 	// S3Config contains no credentials; only its fingerprint is persisted.
 	identity, _ := json.Marshal(c.Storage)
 	c.MetadataCache.Namespace = fmt.Sprintf("page-serving-v2-%x", sha256.Sum256(identity))
-	h, e := serving.New(catalog, serving.Config{BaseDomain: c.BaseDomain, PreviewStyle: c.PreviewStyle, PreviewAliasMode: c.PreviewAliasMode, RefreshInterval: c.RefreshInterval, MetadataCache: c.MetadataCache, Access: c.Access})
+	h, e := serving.New(catalog, serving.Config{BaseDomain: c.BaseDomain, PreviewStyle: c.PreviewStyle, PreviewAliasMode: c.PreviewAliasMode, RefreshInterval: c.RefreshInterval, MetadataCache: c.MetadataCache, Access: c.Access, Hosts: c.Hosts})
 	if e != nil {
 		return e
 	}
@@ -262,11 +266,25 @@ func Serve(ctx context.Context, c Config, catalog *deploy.Catalog) error {
 		}
 		defer apiListener.Close()
 	}
+	var hostsListener net.Listener
+	if c.Hosts.Listen != "" {
+		hostsListener, e = net.Listen("tcp", c.Hosts.Listen)
+		if e != nil {
+			return fmt.Errorf("listen for taken hosts: %w", e)
+		}
+		defer hostsListener.Close()
+	}
 	g, runCtx := errgroup.WithContext(ctx)
 	server := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	slog.InfoContext(ctx, "serving static sites", "address", l.Addr().String(), "base_domain", c.BaseDomain, "preview_style", c.PreviewStyle, "preview_alias_mode", c.PreviewAliasMode)
 	g.Go(func() error { return h.Run(runCtx) })
 	g.Go(func() error { return serveHTTP(runCtx, server, l) })
+	if hostsListener != nil {
+		// The second listener shares the handler's host index and caches.
+		taken := &http.Server{Handler: h.TakenHosts(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+		slog.InfoContext(ctx, "serving taken hosts", "address", hostsListener.Addr().String())
+		g.Go(func() error { return serveHTTP(runCtx, taken, hostsListener) })
+	}
 	if apiListener != nil {
 		rpc := grpc.NewServer()
 		api.Register(rpc, catalog)
@@ -328,6 +346,16 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 	if e != nil {
 		return e
 	}
+	allowHosts, e := c.Hosts.Patterns()
+	if e != nil {
+		return e
+	}
+	hostPlan := deploy.PlanHosts(sites, c.BaseDomain, allowHosts)
+	// heldHost is a name outside the base domain that the site holds.
+	type heldHost struct {
+		Host  string    `json:"host"`
+		Since time.Time `json:"since"`
+	}
 	type preview struct {
 		Kind     string `json:"kind"`
 		Ref      string `json:"ref"`
@@ -353,6 +381,8 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 		Control         controlStatus           `json:"control"`
 		Access          access                  `json:"access"`
 		PreviewProblems []deploy.PreviewProblem `json:"previewProblems,omitempty"`
+		Hosts           []heldHost              `json:"hosts,omitempty"`
+		HostProblems    []deploy.HostProblem    `json:"hostProblems,omitempty"`
 	}
 	result := []site{}
 	for _, s := range sites {
@@ -378,6 +408,20 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 		for _, problem := range plan.Problems {
 			if problem.Site == s.Name {
 				x.PreviewProblems = append(x.PreviewProblems, problem)
+			}
+		}
+		for _, held := range hostPlan.Held {
+			if held.Site != s.Name {
+				continue
+			}
+			x.Hosts = append(x.Hosts, heldHost{held.Host, held.Since})
+			if c.Hosts.Listen == "" {
+				x.HostProblems = append(x.HostProblems, deploy.HostProblem{Site: s.Name, Host: held.Host, Problem: "held and not served: this deployment opens no listener for taken hosts (hosts.listen)"})
+			}
+		}
+		for _, problem := range hostPlan.Problems {
+			if problem.Site == s.Name {
+				x.HostProblems = append(x.HostProblems, problem)
 			}
 		}
 		result = append(result, x)

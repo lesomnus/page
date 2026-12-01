@@ -134,6 +134,21 @@ access:
 [매니페스트 예시](examples/manifest.yaml), [서버 설정 예시](examples/access.yaml),
 [동작과 배포 순서](docs/mvp.md#누가-볼-수-있는가)를 참고한다.
 
+## 다른 도메인의 이름
+
+사이트는 GitHub Pages의 `CNAME`처럼 저장소의 `page.yaml`에 다른 도메인의 이름을 적을 수 있다.
+배포는 받을 이름을 `hosts.allow`로 정하고 그 이름들을 `hosts.listen`의 두 번째 listener에서만
+제공한다. 두 사이트가 한 이름을 적으면 먼저 선언한 사이트가 갖고, 다른 사이트에는
+`page status`의 `hostProblems`로 알린다. DNS·인증서·로그인 gateway와 두 번째 listener로의 경로는
+배포가 준비하므로 이름을 선언하는 것만으로는 아무것도 열리지 않는다.
+
+```yaml
+hosts:
+  - report.example.io
+```
+
+[서버 설정 예시](examples/hosts.yaml), [동작과 배포가 할 일](docs/mvp.md#다른-도메인의-이름)을 참고한다.
+
 ## preview와 읽기 API
 
 preview는 기본적으로 `<별칭>--foo.example.com`을 사용한다.
