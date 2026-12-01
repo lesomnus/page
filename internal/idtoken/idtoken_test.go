@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -430,5 +431,89 @@ func TestConfiguration(t *testing.T) {
 		if _, err := New(issuers, Options{}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// An issuer whose public name the server cannot reach, and whose keys the
+// deployment names: the test issuer's key endpoint.
+const unreachable = "https://guests.example.invalid"
+
+func byJWKS(is *idtokentest.Issuer) Issuer {
+	return Issuer{Name: "guests", Issuer: unreachable, Audience: "gateway", JWKS: is.URL() + "/keys"}
+}
+
+func TestJWKSMakesNoDiscovery(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, byJWKS(is))
+	id, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), map[string]any{"iss": unreachable}))))
+	if err != nil || id.Issuer != "guests" || id.Email != "alice@example.com" {
+		t.Fatalf("token verified by the named keys: %+v %v", id, err)
+	}
+	if is.KeyRequests() != 1 || is.Requests() != is.KeyRequests() {
+		t.Fatalf("requests %d, of which keys %d: a discovery was made", is.Requests(), is.KeyRequests())
+	}
+	// iss is still compared with the configured issuer exactly.
+	for _, iss := range []string{is.URL(), unreachable + "/", "http://guests.example.invalid"} {
+		if _, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), map[string]any{"iss": iss})))); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("iss %q: %v", iss, err)
+		}
+	}
+}
+
+func TestJWKSKeysRotateAndAreFetchedAtMostOnceAnInterval(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, byJWKS(is))
+	claims := func(extra map[string]any) map[string]any {
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra["iss"] = unreachable
+		return is.Claims(c.Now(), extra)
+	}
+	if _, err := v.Identify(ctx, bearer(is.Sign(claims(nil)))); err != nil {
+		t.Fatal(err)
+	}
+	is.Rotate("k2")
+	if _, err := v.Identify(ctx, bearer(is.Sign(claims(map[string]any{"sub": "early"})))); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown kid within the interval: %v", err)
+	}
+	c.Add(31 * time.Second)
+	reads := is.KeyRequests()
+	if _, err := v.Identify(ctx, bearer(is.Sign(claims(nil)))); err != nil {
+		t.Fatalf("first token of a rotated key: %v", err)
+	}
+	if is.KeyRequests() != reads+1 {
+		t.Fatalf("rotation fetched %d times", is.KeyRequests()-reads)
+	}
+	c.Add(31 * time.Second)
+	reads = is.KeyRequests()
+	forged := otherKey(t)
+	for i := range 20 {
+		raw := is.SignWith(forged, "unknown-"+string(rune('a'+i)), claims(nil))
+		if _, err := v.Identify(ctx, bearer(raw)); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("forged token: %v", err)
+		}
+	}
+	if got := is.KeyRequests() - reads; got != 1 {
+		t.Fatalf("unknown kids fetched the keys %d times in one interval", got)
+	}
+	if is.Requests() != is.KeyRequests() {
+		t.Fatal("a discovery was made")
+	}
+}
+
+func TestJWKSMustBeAnHTTPURL(t *testing.T) {
+	for _, jwks := range []string{"issuer.internal:4444/keys", "ftp://issuer.internal/keys", "http:///keys"} {
+		_, err := New([]Issuer{{Name: "guests", Issuer: unreachable, Audience: "gateway", JWKS: jwks}}, Options{})
+		if err == nil || !strings.Contains(err.Error(), "jwks") {
+			t.Errorf("%q: %v", jwks, err)
+		}
+	}
+	if _, err := New([]Issuer{{Name: "guests", Issuer: unreachable, Audience: "gateway", JWKS: "http://issuer.internal:4444/.well-known/jwks.json"}}, Options{}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,11 @@ type Issuer struct {
 	// Header holds the token: `Bearer <jwt>` in Authorization (the default),
 	// the token itself or `Bearer <jwt>` in any other header.
 	Header string `yaml:"header,omitempty"`
+	// JWKS, when said, is where the issuer's keys are fetched, and no
+	// discovery is made: for a server that reaches the issuer's key endpoint
+	// on its own network but not the public name in `iss`. Whoever answers at
+	// this address decides who is who.
+	JWKS string `yaml:"jwks,omitempty"`
 }
 
 // Identity is what a verified token says of who sent it.
@@ -135,9 +141,11 @@ func New(issuers []Issuer, o Options) (*Verifier, error) {
 		if c.Name == "" || names[c.Name] {
 			return nil, fmt.Errorf("issuers[%d]: a name is required and unique", i)
 		}
-		u, err := url.Parse(c.Issuer)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		if !httpURL(c.Issuer) {
 			return nil, fmt.Errorf("issuers[%d]: issuer must be an http(s) URL", i)
+		}
+		if c.JWKS != "" && !httpURL(c.JWKS) {
+			return nil, fmt.Errorf("issuers[%d]: jwks must be an http(s) URL", i)
 		}
 		if urls[c.Issuer] {
 			return nil, fmt.Errorf("issuers[%d]: issuer %s is configured twice", i, c.Issuer)
@@ -162,6 +170,11 @@ func New(issuers []Issuer, o Options) (*Verifier, error) {
 	return v, nil
 }
 
+func httpURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil && u.RawQuery == "" && u.Fragment == ""
+}
+
 func validHeaderName(s string) bool {
 	for _, c := range s {
 		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
@@ -175,6 +188,11 @@ func validHeaderName(s string) bool {
 // neither blocks nor fails.
 func (v *Verifier) Start() {
 	for _, is := range v.issuers {
+		if is.JWKS != "" {
+			v.o.Logger.Info("identity provider keys", "issuer", is.Name, "from", is.JWKS)
+		} else {
+			v.o.Logger.Info("identity provider keys", "issuer", is.Name, "from", "discovery")
+		}
 		v.discover(context.Background(), is, false)
 	}
 }
@@ -401,6 +419,16 @@ var signingAlgs = map[string]bool{
 func (v *Verifier) provider(is *issuer) (*oidc.IDTokenVerifier, error) {
 	ctx, cancel := context.WithTimeout(oidc.ClientContext(context.Background(), v.client), 10*time.Second)
 	defer cancel()
+	if is.JWKS != "" {
+		// The deployment says where the keys are: no discovery. iss is still
+		// compared with the configured issuer exactly.
+		algs := make([]string, 0, len(signingAlgs))
+		for a := range signingAlgs {
+			algs = append(algs, a)
+		}
+		sort.Strings(algs)
+		return v.verifierOf(ctx, is, is.JWKS, algs), nil
+	}
 	p, err := oidc.NewProvider(ctx, is.Issuer.Issuer)
 	if err != nil {
 		return nil, err
@@ -418,13 +446,17 @@ func (v *Verifier) provider(is *issuer) (*oidc.IDTokenVerifier, error) {
 			algs = append(algs, a)
 		}
 	}
-	keys := &keySet{url: meta.JWKS, client: v.client, now: v.now, interval: v.o.Interval, maxAge: v.o.KeyMaxAge, checks: &v.checks}
+	return v.verifierOf(ctx, is, meta.JWKS, algs), nil
+}
+
+func (v *Verifier) verifierOf(ctx context.Context, is *issuer, jwks string, algs []string) *oidc.IDTokenVerifier {
+	keys := &keySet{url: jwks, client: v.client, now: v.now, interval: v.o.Interval, maxAge: v.o.KeyMaxAge, checks: &v.checks}
 	// The keys are asked for with the discovery; their failure is not
 	// discovery's: the first token asks again after Interval.
 	keys.fetch(ctx, true)
 	// exp and nbf are checked here, with Leeway; go-oidc's own check has
 	// none on exp and five minutes on nbf.
-	return oidc.NewVerifier(is.Issuer.Issuer, keys, &oidc.Config{ClientID: is.Audience, SupportedSigningAlgs: algs, SkipExpiryCheck: true}), nil
+	return oidc.NewVerifier(is.Issuer.Issuer, keys, &oidc.Config{ClientID: is.Audience, SupportedSigningAlgs: algs, SkipExpiryCheck: true})
 }
 
 // tokenCache remembers verified tokens by digest until they expire (with
