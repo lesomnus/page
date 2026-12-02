@@ -78,7 +78,13 @@ type HostPlan struct {
 // problem of that site's name, and every other name and site is planned as if
 // it had not been declared. A disabled site keeps its claims, as it keeps its
 // production name; serving leaves out what such a site holds.
-func PlanHosts(sites []*Site, baseDomain string, allow HostPatterns) HostPlan {
+//
+// A site whose record this build cannot read keeps its claims too, as far as
+// they can be read (unreadable); serving answers for what it holds as for a
+// site it cannot check. Where they cannot be read at all, the record may hold
+// any name, so no name is held by anybody: each claim is a problem until the
+// record is read again, and a name it held is never given to a later claim.
+func PlanHosts(sites []*Site, unreadable []UnreadableSite, baseDomain string, allow HostPatterns) HostPlan {
 	baseDomain = strings.TrimSuffix(strings.ToLower(baseDomain), ".")
 	type claim struct {
 		site  string
@@ -89,20 +95,39 @@ func PlanHosts(sites []*Site, baseDomain string, allow HostPatterns) HostPlan {
 	problem := func(site, host, why string) {
 		plan.Problems = append(plan.Problems, HostProblem{site, host, why})
 	}
+	type claimant struct {
+		name  string
+		hosts []HostClaim
+	}
+	claimants := make([]claimant, 0, len(sites)+len(unreadable))
 	for _, s := range sites {
-		if s.Declared == nil {
+		if s.Declared != nil {
+			claimants = append(claimants, claimant{s.Name, s.Declared.Hosts})
+		}
+	}
+	unknown := ""
+	for _, u := range unreadable {
+		if !u.ClaimsKnown {
+			if unknown == "" || u.Name < unknown {
+				unknown = u.Name
+			}
 			continue
 		}
-		for _, c := range s.Declared.Hosts {
+		claimants = append(claimants, claimant{u.Name, u.Claims})
+	}
+	for _, s := range claimants {
+		for _, c := range s.hosts {
 			switch {
 			case !ValidHost(c.Host):
-				problem(s.Name, c.Host, "not a host name")
+				problem(s.name, c.Host, "not a host name")
 			case baseDomain != "" && (c.Host == baseDomain || strings.HasSuffix(c.Host, "."+baseDomain)):
-				problem(s.Name, c.Host, "under the base domain "+baseDomain+", whose names are this deployment's sites' and previews'")
+				problem(s.name, c.Host, "under the base domain "+baseDomain+", whose names are this deployment's sites' and previews'")
 			case !allow.admit(c.Host):
-				problem(s.Name, c.Host, "not a name this deployment lets a site take")
+				problem(s.name, c.Host, "not a name this deployment lets a site take")
+			case unknown != "":
+				problem(s.name, c.Host, "held by no site while the record of site "+unknown+" cannot be read by this build: it may hold the name")
 			default:
-				claims[c.Host] = append(claims[c.Host], claim{s.Name, c.Since})
+				claims[c.Host] = append(claims[c.Host], claim{s.name, c.Since})
 			}
 		}
 	}

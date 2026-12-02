@@ -61,8 +61,10 @@ func rpcError(err error) error {
 	}
 }
 
+// A site whose record this build cannot read is not listed by the API, as it
+// is not served; serving and page status say why.
 func (s *Sites) all(ctx context.Context) ([]*page.Site, error) {
-	all, e := s.Catalog.ListSites(ctx)
+	all, _, e := s.Catalog.ListSites(ctx)
 	if e != nil {
 		return nil, rpcError(e)
 	}
@@ -73,7 +75,7 @@ func (s *Sites) all(ctx context.Context) ([]*page.Site, error) {
 	return out, nil
 }
 func (s *Deployments) all(ctx context.Context) ([]*page.Deployment, error) {
-	sites, e := s.Catalog.ListSites(ctx)
+	sites, _, e := s.Catalog.ListSites(ctx)
 	if e != nil {
 		return nil, rpcError(e)
 	}

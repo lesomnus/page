@@ -35,6 +35,8 @@ type fakeGitHub struct {
 	pageFailure   bool
 	repeatedPage  bool
 	branchFailure bool
+	// others are repositories listed after foo.app that answer as it does.
+	others []repository
 }
 
 func fixture(t *testing.T) (*fakeGitHub, *httptest.Server) {
@@ -54,6 +56,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	write := func(v any) { json.NewEncoder(w).Encode(v) }
+	for _, other := range f.others {
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/repos/"+other.FullName+"/"); ok {
+			r.URL.Path = "/repos/acme/foo.app/" + rest
+		}
+	}
 	switch {
 	case r.URL.Path == "/orgs/acme/repos":
 		if f.repeatedPage {
@@ -66,7 +73,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			w.Header().Set("Link", `<http://unused?page=2>; rel="next"`)
 		}
-		write([]repository{{ID: 42, Name: "foo.app", FullName: "acme/foo.app", DefaultBranch: "main"}})
+		write(append([]repository{{ID: 42, Name: "foo.app", FullName: "acme/foo.app", DefaultBranch: "main"}}, f.others...))
 	case r.URL.Path == "/repos/acme/foo.app/branches":
 		if f.branchFailure {
 			http.Error(w, "failed", 500)

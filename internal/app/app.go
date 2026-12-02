@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/lesomnus/page/internal/api"
@@ -356,11 +357,16 @@ func serveGRPC(ctx context.Context, s *grpc.Server, l net.Listener) error {
 }
 
 func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) error {
-	sites, e := cat.ListSites(ctx)
+	sites, unreadable, e := cat.ListSites(ctx)
 	if e != nil {
 		return e
 	}
-	plan, e := deploy.PlanPreviews(sites, c.BaseDomain, c.PreviewStyle, c.PreviewAliasMode)
+	// A site whose record cannot be read reserves its name, as in serving.
+	planned := sites
+	for _, u := range unreadable {
+		planned = append(planned[:len(planned):len(planned)], &deploy.Site{Name: u.Name})
+	}
+	plan, e := deploy.PlanPreviews(planned, c.BaseDomain, c.PreviewStyle, c.PreviewAliasMode)
 	if e != nil {
 		return e
 	}
@@ -368,7 +374,7 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 	if e != nil {
 		return e
 	}
-	hostPlan := deploy.PlanHosts(sites, c.BaseDomain, allowHosts)
+	hostPlan := deploy.PlanHosts(sites, unreadable, c.BaseDomain, allowHosts)
 	// heldHost is a name outside the base domain that the site holds.
 	type heldHost struct {
 		Host  string    `json:"host"`
@@ -396,21 +402,43 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 		Previews        []preview               `json:"previews"`
 		History         []string                `json:"history,omitempty"`
 		Assets          map[string]time.Time    `json:"assetReleases,omitempty"`
-		Control         controlStatus           `json:"control"`
+		Control         *controlStatus          `json:"control,omitempty"`
 		Access          access                  `json:"access"`
 		PreviewProblems []deploy.PreviewProblem `json:"previewProblems,omitempty"`
 		Hosts           []heldHost              `json:"hosts,omitempty"`
 		HostProblems    []deploy.HostProblem    `json:"hostProblems,omitempty"`
+		// RecordProblem is why the site's record is not one this build
+		// reads; such a site is shown with what could be read of it.
+		RecordProblem string `json:"recordProblem,omitempty"`
+	}
+	// hostsOf adds what a site holds outside the base domain and why it does
+	// not hold the rest.
+	hostsOf := func(x *site) {
+		for _, held := range hostPlan.Held {
+			if held.Site != x.Name {
+				continue
+			}
+			x.Hosts = append(x.Hosts, heldHost{held.Host, held.Since})
+			if c.Hosts.Listen == "" {
+				x.HostProblems = append(x.HostProblems, deploy.HostProblem{Site: x.Name, Host: held.Host, Problem: "held and not served: this deployment opens no listener for taken hosts (hosts.listen)"})
+			}
+		}
+		for _, problem := range hostPlan.Problems {
+			if problem.Site == x.Name {
+				x.HostProblems = append(x.HostProblems, problem)
+			}
+		}
 	}
 	result := []site{}
 	for _, s := range sites {
 		x := site{Name: s.Name, Owner: s.Owner, Production: s.Production, URL: "https://" + deploy.Host(c.BaseDomain, c.PreviewStyle, s.Name, ""), Previews: []preview{}}
 		x.History = s.History
 		x.Assets = s.AssetReleases
-		x.Control, e = getControlStatus(ctx, cat, s)
+		control, e := getControlStatus(ctx, cat, s)
 		if e != nil {
 			return e
 		}
+		x.Control = &control
 		x.Access.Public = slices.Contains(c.Access.Public, s.Name)
 		if s.Declared != nil {
 			x.Access.Revision = s.Declared.Revision
@@ -428,22 +456,16 @@ func Status(ctx context.Context, c Config, cat *deploy.Catalog, out io.Writer) e
 				x.PreviewProblems = append(x.PreviewProblems, problem)
 			}
 		}
-		for _, held := range hostPlan.Held {
-			if held.Site != s.Name {
-				continue
-			}
-			x.Hosts = append(x.Hosts, heldHost{held.Host, held.Since})
-			if c.Hosts.Listen == "" {
-				x.HostProblems = append(x.HostProblems, deploy.HostProblem{Site: s.Name, Host: held.Host, Problem: "held and not served: this deployment opens no listener for taken hosts (hosts.listen)"})
-			}
-		}
-		for _, problem := range hostPlan.Problems {
-			if problem.Site == s.Name {
-				x.HostProblems = append(x.HostProblems, problem)
-			}
-		}
+		hostsOf(&x)
 		result = append(result, x)
 	}
+	for _, u := range unreadable {
+		x := site{Name: u.Name, Owner: u.Owner, URL: "https://" + deploy.Host(c.BaseDomain, c.PreviewStyle, u.Name, ""), Previews: []preview{}}
+		x.RecordProblem = "its record cannot be read by this build, and it is not served: " + u.Err.Error()
+		hostsOf(&x)
+		result = append(result, x)
+	}
+	slices.SortStableFunc(result, func(a, b site) int { return strings.Compare(a.Name, b.Name) })
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
 	return enc.Encode(result)
