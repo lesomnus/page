@@ -180,6 +180,13 @@ func matches(rules []deploy.Rule, id *idtoken.Identity) bool {
 		if r.Issuer != "" && r.Issuer != id.Issuer {
 			continue
 		}
+		if r.Account != "" {
+			// Whole and exact: an account is the issuer's word, not a pattern.
+			if slices.Contains(id.Identities, r.Account) {
+				return true
+			}
+			continue
+		}
 		if r.Group != "" {
 			if slices.Contains(id.Groups, r.Group) {
 				return true

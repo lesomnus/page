@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -405,6 +406,52 @@ func TestVerifiedTokensAreRemembered(t *testing.T) {
 	}
 	if v.Checks() == checks {
 		t.Fatal("an expired token was not checked again")
+	}
+}
+
+func TestIdentities(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	for _, tc := range []struct {
+		name  string
+		value any
+		want  []string
+	}{
+		{"a list of strings", []string{"github:12345", "oidc:https://idp.example.com:u1"}, []string{"github:12345", "oidc:https://idp.example.com:u1"}},
+		{"absent", nil, nil},
+		{"a string", "github:12345", nil},
+		{"a list with other than strings", []any{"github:12345", 12345}, nil},
+		{"an object", map[string]any{"github": "12345"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, err := v.Identify(ctx, bearer(is.Sign(is.Claims(c.Now(), map[string]any{"identities": tc.value}))))
+			if err != nil || !reflect.DeepEqual(id.Identities, tc.want) {
+				t.Fatalf("identities %v: %+v %v", tc.value, id, err)
+			}
+		})
+	}
+}
+
+// The verified-token cache keeps what was read of the token, identities
+// included, and the second request costs no signature check.
+func TestRememberedTokenKeepsIdentities(t *testing.T) {
+	ctx := context.Background()
+	is := idtokentest.New(t)
+	c := &clock{now: time.Now()}
+	v := newVerifier(t, c, Issuer{Name: "staff", Issuer: is.URL(), Audience: "gateway"})
+	raw := is.Sign(is.Claims(c.Now(), map[string]any{"identities": []string{"github:12345"}}))
+	if id, err := v.Identify(ctx, bearer(raw)); err != nil || !reflect.DeepEqual(id.Identities, []string{"github:12345"}) {
+		t.Fatalf("first: %+v %v", id, err)
+	}
+	checks := v.Checks()
+	id, err := v.Identify(ctx, bearer(raw))
+	if err != nil || !reflect.DeepEqual(id.Identities, []string{"github:12345"}) {
+		t.Fatalf("remembered: %+v %v", id, err)
+	}
+	if v.Checks() != checks {
+		t.Fatal("a remembered token was checked again")
 	}
 }
 

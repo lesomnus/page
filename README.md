@@ -123,9 +123,14 @@ access:
     - email: alice@example.com      # 정확히 이 주소(검증된 주소만)
     - email: "*@partner.example"    # 그 도메인의 검증된 주소 전부. 유일한 wildcard
     - group: acme-partners          # 토큰 groups 중 하나
+    - account: github:12345         # provider의 계정. 토큰 identities 중 하나와 정확히 같아야 한다
     - email: bob@example.com        # 규칙이 특정 issuer에만 적용되게 할 수 있다
       issuer: guests
 ```
+
+`account`는 `<provider>:<subject>`이며 group처럼 identity provider만 아는 이름이 아니라 주소처럼
+양쪽이 함께 아는 이름이다. handle이 아닌 계정 번호를 적는다. identity provider가 토큰의
+`identities` claim에 그 사람의 계정을 넣어야 맞는다([배포가 할 일](docs/mvp.md#계정-규칙과-identity-provider)).
 
 서버 설정의 `access`는 요청자를 확인하는 방법(OIDC issuer), issuer별 공통 허용,
 로그인 없이 제공할 사이트를 정한다. 서버가 issuer의 공개 이름에 닿지 않으면 `jwks`로

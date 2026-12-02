@@ -66,7 +66,11 @@ type Identity struct {
 	Email         string
 	EmailVerified bool
 	Groups        []string
-	Expiry        time.Time
+	// Identities are the person's accounts as the issuer names them, each
+	// "<provider>:<subject>": the `identities` claim when it is a list of
+	// strings, else none.
+	Identities []string
+	Expiry     time.Time
 }
 
 // Options are tests' and operators' knobs; zero values are the defaults.
@@ -285,6 +289,7 @@ func (v *Verifier) identify(ctx context.Context, is *issuer, raw string) (*Ident
 		Email         string           `json:"email"`
 		EmailVerified any              `json:"email_verified"`
 		Groups        any              `json:"groups"`
+		Identities    any              `json:"identities"`
 		NotBefore     *json.RawMessage `json:"nbf"`
 	}
 	if err := token.Claims(&claims); err != nil {
@@ -311,7 +316,28 @@ func (v *Verifier) identify(ctx context.Context, is *issuer, raw string) (*Ident
 			}
 		}
 	}
+	id.Identities = stringList(claims.Identities)
 	return id, nil
+}
+
+// stringList is a claim that must be a list of strings: anything else is none.
+func stringList(claim any) []string {
+	list, ok := claim.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		s, ok := v.(string)
+		if !ok {
+			return nil
+		}
+		out = append(out, s)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // refused logs an issuer that cannot be reached at most once every LogEvery,

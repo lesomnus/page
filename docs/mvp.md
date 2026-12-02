@@ -219,15 +219,23 @@ access:
     - email: alice@example.com
     - email: "*@partner.example"
     - group: acme-partners
+    - account: github:12345
     - email: bob@example.com
+      issuer: guests
+    - account: github:12345
       issuer: guests
 ```
 
 - 허용 규칙만 있다. 어느 규칙에도 맞지 않는 요청은 거부하며 deny는 없다.
-- 규칙은 `email`과 `group` 중 하나이고 둘 다 쓸 수 없다. `issuer`를 붙이면 그 이름의
+- 규칙은 `email`, `group`, `account` 중 정확히 하나다. `issuer`를 붙이면 그 이름의
   issuer가 발급한 토큰에만 적용한다.
 - 주소는 대소문자를 구분하지 않는다. wildcard는 `*@domain` 하나뿐이며 그 밖의 `*`는
   잘못된 규칙이다. `email` 규칙은 토큰의 `email_verified`가 `true`일 때만 맞는다.
+- `account`는 provider의 계정 `<provider>:<subject>`다(`github:12345`: GitHub의 12345번 계정).
+  토큰의 `identities`에 같은 문자열이 있으면 맞는다. 문자열 전체를 그대로 비교하며 대소문자,
+  wildcard, 앞뒤 공백 정리는 없다. subject에는 `:`가 있어도 되고 맞출 때 나누지 않는다.
+  비어 있거나, 공백·제어 문자가 있거나, 256바이트를 넘거나, 첫 `:`의 앞뒤 중 하나가 비면
+  (`github:`, `:1`, `github`) 잘못된 규칙이다.
 - `inherit: false`면 배포의 공통 허용을 적용하지 않는다. 규칙 없이 `inherit: false`만
   두면 아무도 볼 수 없다. 오류가 아니라 그 뜻이다.
 - `hosts`는 [다른 도메인의 이름](#다른-도메인의-이름)에서 다룬다.
@@ -276,7 +284,10 @@ issuer의 토큰처럼 `401`이며, 키를 쓰거나 가져오지 않는다.
 [전체 예시](../examples/access.yaml). `header`가 `Authorization`이 아니면 값은 토큰 자체이거나
 `Bearer <jwt>`다. 토큰의 `iss`로 issuer를 고르고 그 issuer의 키로만 서명·`iss`·`aud`·`exp`를
 검증한다(`github.com/coreos/go-oidc/v3`, 서명은 go-jose). `exp`와 `nbf`에는 시계 차이 30초를
-허용한다. 읽는 claim은 `email`, `email_verified`, `groups`(문자열 목록, 없으면 빈 목록)다.
+허용한다. 읽는 claim은 `email`, `email_verified`, `groups`(문자열 목록, 없으면 빈 목록),
+`identities`(문자열 목록. 없거나 문자열 목록이 아니면 없는 것으로 보며 토큰의 오류는 아니다)다.
+issuer의 공통 허용(`allow`)도 사이트의 규칙과 같은 목록이라 `account` 규칙을 쓸 수 있고 시작할 때
+같이 검증한다.
 
 - 서빙을 시작하면 issuer마다 discovery와 키를 background에서 한 번 요청한다. 시작을 막거나
   실패시키지 않는다. 실패하면 다음 토큰이 올 때 다시 요청하되 30초에 한 번을 넘지 않는다.
@@ -313,6 +324,22 @@ issuer를 설정한 배포에서 public이 아닌 사이트의 응답은 공유 
 
 `page status`는 사이트마다 `access`에 head가 선언한 규칙(`declared`: `inherit`, `allow`)과
 그 커밋(`revision`), 배포가 public으로 정했는지(`public`), 제공하지 못하는 이유(`problem`)를 표시한다.
+`allow`의 규칙은 매니페스트와 같은 키(`email`, `group`, `account`, `issuer`)로 보인다.
+
+### 계정 규칙과 identity provider
+
+사이트 규칙을 쓰는 사람은 대개 배포 뒤의 identity provider를 보지 못한다. group은 그 provider의
+말이고, 주소와 provider의 계정은 양쪽이 같은 이름으로 부를 수 있다. `account` 규칙이 맞으려면
+배포가 다음을 준비한다.
+
+- identity provider는 ID token의 `identities` claim에 그 사람의 계정을 `<provider>:<subject>`
+  문자열의 목록으로 넣는다. `<provider>`는 identity provider가 그 연결(예: GitHub 로그인)을 부르는
+  이름이고 `<subject>`는 그 provider가 계정을 부르는 값이다. 사이트 관리자와 identity provider
+  관리자가 같은 이름을 적는다.
+- 앞단 gateway는 그 claim을 싣는 scope를 identity provider에 요청하고 그렇게 받은 토큰을 page에
+  넘긴다. claim이 없는 토큰에는 어떤 `account` 규칙도 맞지 않는다(`403`).
+- subject는 handle이 아니라 바뀌지 않는 계정 번호여야 한다. handle은 주인이 바뀔 수 있고, handle을
+  적은 규칙은 그 이름을 다음에 가져간 사람을 허용한다.
 
 ### 배포 순서와 앞단 gateway
 
@@ -321,6 +348,10 @@ page 앞의 gateway는 로그인한 사람의 ID token을 설정한 헤더로 �
 `403`은 이미 로그인한 사람에 대한 page의 답이라 로그인으로 돌리면 반복된다. 이 변경 이전의
 `serve`는 사이트의 `access`를 모르고 모두 제공하므로, `serve`(또는 `run`)를 먼저 올린 뒤 사이트가
 `access`를 선언하게 한다.
+
+`account` 규칙도 같다. 이 규칙을 모르는 `serve`·`sync`·`page status`는 그것을 담은 `site.json`을
+잘못된 기록으로 읽는다. 그 규칙으로 허용하지는 않지만 그 사이트는 `503`이고 호스트 목록 갱신이
+실패해 다른 사이트의 새 게시도 반영하지 않으므로, 모두 먼저 올린 뒤 사이트가 `account`를 적게 한다.
 
 ## 다른 도메인의 이름
 
