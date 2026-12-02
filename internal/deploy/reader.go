@@ -19,24 +19,15 @@ func (c *Catalog) GetSiteInfo(ctx context.Context, name string) (*Site, storage.
 	if !ValidName(name) {
 		return nil, storage.Info{}, ErrInvalid
 	}
-	var s Site
-	info, err := c.readInfo(ctx, SiteKey(name), &s)
+	data, info, err := c.readMetadata(ctx, SiteKey(name))
 	if err != nil {
 		return nil, storage.Info{}, err
 	}
-	if err := validateSite(&s); err != nil {
+	s, err := decodeSite(data, name, SiteKey(name))
+	if err != nil {
 		return nil, storage.Info{}, err
 	}
-	if s.Name != name {
-		return nil, storage.Info{}, ErrInvalid
-	}
-	if s.Aliases == nil {
-		s.Aliases = map[string]Alias{}
-	}
-	if s.Retired == nil {
-		s.Retired = map[string]time.Time{}
-	}
-	return &s, info, nil
+	return s, info, nil
 }
 
 // DecodeSite validates a locally cached publication just as a Storage read
@@ -45,9 +36,15 @@ func DecodeSite(data []byte, name string) (*Site, error) {
 	if !ValidName(name) || len(data) > maxMetadata {
 		return nil, ErrInvalid
 	}
+	return decodeSite(data, name, "cached site")
+}
+
+// decodeSite takes a record as this build reads one. Every error wraps
+// ErrInvalid: the record is not one this build takes.
+func decodeSite(data []byte, name, what string) (*Site, error) {
 	var site Site
 	if err := json.Unmarshal(data, &site); err != nil {
-		return nil, fmt.Errorf("%w: cached site: %v", ErrInvalid, err)
+		return nil, fmt.Errorf("%w: %s: %v", ErrInvalid, what, err)
 	}
 	if err := validateSite(&site); err != nil {
 		return nil, err

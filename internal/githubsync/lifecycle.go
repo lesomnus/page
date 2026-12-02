@@ -10,9 +10,16 @@ import (
 )
 
 func (s *Sync) reconcileControls(ctx context.Context) error {
-	sites, err := s.cat.ListSites(ctx)
+	sites, unreadable, err := s.cat.ListSites(ctx)
 	if err != nil {
 		return err
+	}
+	// A record this build cannot read is a newer build's to read: its intent
+	// waits for one, and nothing of it is collected meanwhile.
+	for _, u := range unreadable {
+		if u.Owner == "" || u.Owner == s.cfg.ID {
+			slog.WarnContext(ctx, "site left as it is: its record cannot be read by this build", "source", s.cfg.ID, "site", u.Name, "err", u.Err)
+		}
 	}
 	var errs []error
 	for _, site := range sites {

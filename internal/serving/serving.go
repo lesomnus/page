@@ -122,11 +122,17 @@ func (h *Handler) Refresh(ctx context.Context) error {
 
 func (h *Handler) refreshNamespace(ctx context.Context) error {
 	revision, generation := h.invalidateMetadata()
-	sites, err := h.catalog.ListSites(ctx)
+	sites, unreadable, err := h.catalog.ListSites(ctx)
 	if err != nil {
 		return fmt.Errorf("serving: list sites: %w", err)
 	}
-	previews, err := deploy.PlanPreviews(sites, h.config.BaseDomain, h.config.PreviewStyle, h.config.PreviewAliasMode)
+	// A site whose record this build cannot read still reserves its name, as
+	// an empty site does, so that no preview of another site is given it.
+	planned := sites
+	for _, u := range unreadable {
+		planned = append(planned[:len(planned):len(planned)], &deploy.Site{Name: u.Name})
+	}
+	previews, err := deploy.PlanPreviews(planned, h.config.BaseDomain, h.config.PreviewStyle, h.config.PreviewAliasMode)
 	if err != nil {
 		return fmt.Errorf("serving: plan previews: %w", err)
 	}
@@ -162,10 +168,35 @@ func (h *Handler) refreshNamespace(ctx context.Context) error {
 			return err
 		}
 	}
+	// A site whose record cannot be read keeps its hosts, and every request
+	// to them reads the record and answers 503 as for any record that cannot
+	// be read: its production name, the names it still held in the last index
+	// (its previews among them), and the names outside the base domain it holds.
+	skipped := make(map[string]bool, len(unreadable))
+	for _, u := range unreadable {
+		skipped[u.Name] = true
+		// Its name is reserved, so only a qualified preview, as for an empty
+		// site, can be there already, and it stays.
+		host := deploy.Host(h.config.BaseDomain, h.config.PreviewStyle, u.Name, "")
+		if _, exists := next.routes[host]; !exists {
+			next.routes[host] = hostBinding{site: u.Name, production: true}
+		}
+	}
+	if last := h.current.Load(); last != nil && len(skipped) > 0 {
+		for host, binding := range last.routes {
+			if _, exists := next.routes[host]; !exists && skipped[binding.site] {
+				next.routes[host] = binding
+			}
+		}
+	}
 	// A name a site may not have, or another site claimed first, is that
 	// site's problem (page status); it never fails the index. Taken hosts are
 	// production's and have no previews.
-	for _, held := range deploy.PlanHosts(sites, h.config.BaseDomain, h.allowHosts).Held {
+	for _, held := range deploy.PlanHosts(sites, unreadable, h.config.BaseDomain, h.allowHosts).Held {
+		if skipped[held.Site] {
+			next.taken[held.Host] = hostBinding{site: held.Site, production: true}
+			continue
+		}
 		site := byName[held.Site]
 		if site.Disabled || site.Production == "" {
 			continue
@@ -187,6 +218,9 @@ func (h *Handler) refreshNamespace(ctx context.Context) error {
 		h.metadata.SeedDisk(deploy.SiteKey(site.Name), metacache.Policy{Mutable: true}, data, "", generation)
 	}
 	h.current.Store(next)
+	for _, u := range unreadable {
+		slog.WarnContext(ctx, "site not served: its record cannot be read by this build", slog.String("site", u.Name), slog.Any("err", u.Err))
+	}
 	return nil
 }
 

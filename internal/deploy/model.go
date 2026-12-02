@@ -150,6 +150,6 @@ func blobPrefix(owner, site string) string { return "sources/" + owner + "/sites
 // These capabilities deliberately contain no SQL driver or transaction.
 type Reader interface {
 	GetSite(context.Context, string) (*Site, error)
-	ListSites(context.Context) ([]*Site, error)
+	ListSites(context.Context) ([]*Site, []UnreadableSite, error)
 	GetRelease(context.Context, string, string, string) (*Release, error)
 }

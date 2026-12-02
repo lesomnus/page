@@ -34,22 +34,32 @@ func (c *Catalog) read(ctx context.Context, key string, v any) error {
 }
 
 func (c *Catalog) readInfo(ctx context.Context, key string, v any) (storage.Info, error) {
-	r, info, err := c.Store.Get(ctx, key)
+	b, info, err := c.readMetadata(ctx, key)
 	if err != nil {
 		return storage.Info{}, err
-	}
-	defer r.Close()
-	b, err := io.ReadAll(io.LimitReader(r, maxMetadata+1))
-	if err != nil {
-		return storage.Info{}, err
-	}
-	if len(b) > maxMetadata {
-		return storage.Info{}, fmt.Errorf("%w: metadata too large", ErrInvalid)
 	}
 	if err = json.Unmarshal(b, v); err != nil {
 		return storage.Info{}, fmt.Errorf("%w: %s: %v", ErrInvalid, key, err)
 	}
 	return info, nil
+}
+
+// readMetadata reads one metadata object whole. An error wrapping ErrInvalid is
+// the object's own (it was read, and is too large); any other is storage's.
+func (c *Catalog) readMetadata(ctx context.Context, key string) ([]byte, storage.Info, error) {
+	r, info, err := c.Store.Get(ctx, key)
+	if err != nil {
+		return nil, storage.Info{}, err
+	}
+	defer r.Close()
+	b, err := io.ReadAll(io.LimitReader(r, maxMetadata+1))
+	if err != nil {
+		return nil, storage.Info{}, err
+	}
+	if len(b) > maxMetadata {
+		return nil, storage.Info{}, fmt.Errorf("%w: metadata too large", ErrInvalid)
+	}
+	return b, info, nil
 }
 
 func (c *Catalog) write(ctx context.Context, key string, v any) error {
@@ -142,22 +152,80 @@ func (c *Catalog) list(ctx context.Context, prefix string) ([]storage.Info, erro
 	}
 }
 
-func (c *Catalog) ListSites(ctx context.Context) ([]*Site, error) {
+// UnreadableSite is a site whose record was read and is not one this build
+// takes: it does not parse or does not validate, as a record a newer build
+// wrote may not (a rule of a kind this build does not know). The site is not
+// listed and not served; nothing writes over its record or collects what it
+// published because of it, and it keeps the names it holds outside the base
+// domain as far as they can be read from the record.
+type UnreadableSite struct {
+	Name string
+	// Err wraps ErrInvalid and says what this build could not take. Like a
+	// manifest's errors, it names a rule by position and never quotes it.
+	Err error
+	// Owner is the record's owner, or empty when even that cannot be read.
+	Owner string
+	// Claims are the names the record holds outside the base domain, read
+	// without the rest of it. ClaimsKnown is false when they cannot be read:
+	// the record may hold any name, and PlanHosts gives none to another site.
+	Claims      []HostClaim
+	ClaimsKnown bool
+}
+
+// ListSites lists every site whose record this build reads, by name, and
+// apart from them those whose record it does not (UnreadableSite): one such
+// record is its own site's problem, never the listing's. Storage that cannot
+// be listed or read, and a cancelled context, still fail the listing.
+func (c *Catalog) ListSites(ctx context.Context) ([]*Site, []UnreadableSite, error) {
 	objects, err := c.ListSiteObjects(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []*Site
+	var unreadable []UnreadableSite
 	for _, o := range objects {
 		name := strings.TrimSuffix(strings.TrimPrefix(o.Key, "sites/"), "/site.json")
-		s, err := c.GetSite(ctx, name)
-		if err != nil {
-			return nil, err
+		data, _, err := c.readMetadata(ctx, SiteKey(name))
+		if err == nil {
+			var s *Site
+			if s, err = decodeSite(data, name, SiteKey(name)); err == nil {
+				out = append(out, s)
+				continue
+			}
 		}
-		out = append(out, s)
+		if !errors.Is(err, ErrInvalid) {
+			return nil, nil, err
+		}
+		u := UnreadableSite{Name: name, Err: err}
+		u.Owner, u.Claims, u.ClaimsKnown = readClaims(data, name)
+		unreadable = append(unreadable, u)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	sort.Slice(unreadable, func(i, j int) bool { return unreadable[i].Name < unreadable[j].Name })
+	return out, unreadable, nil
+}
+
+// readClaims reads of a record this build does not take only its owner and
+// the names it holds, leaving everything else unread. ok is false when even
+// these cannot be read, or the record is not the named site's.
+func readClaims(data []byte, name string) (owner string, claims []HostClaim, ok bool) {
+	var r struct {
+		Name     string `json:"name"`
+		Owner    string `json:"owner"`
+		Declared *struct {
+			Hosts []HostClaim `json:"hosts"`
+		} `json:"declared"`
+	}
+	if data == nil || json.Unmarshal(data, &r) != nil || r.Name != name {
+		return "", nil, false
+	}
+	if !ValidName(r.Owner) {
+		r.Owner = ""
+	}
+	if r.Declared == nil {
+		return r.Owner, nil, true
+	}
+	return r.Owner, r.Declared.Hosts, true
 }
 
 // SaveSite is the atomic visibility boundary. Only a single sync owns a site;

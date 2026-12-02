@@ -220,6 +220,11 @@ func (s *Sync) syncRepository(ctx context.Context, repo repository, name string)
 	site, err := s.cat.GetSite(ctx, name)
 	if errors.Is(err, storage.ErrNotFound) {
 		site = &deploy.Site{SchemaVersion: deploy.SchemaVersion, Name: name, Owner: s.cfg.ID, RepositoryID: strconv.FormatInt(repo.ID, 10), Repository: repo.FullName, Aliases: map[string]deploy.Alias{}, Retired: map[string]time.Time{}}
+	} else if errors.Is(err, deploy.ErrInvalid) {
+		// A newer build wrote it, and a newer build will read it: nothing is
+		// published over it or collected of it. It is no other site's failure.
+		slog.WarnContext(ctx, "repository left as it is: its site's record cannot be read by this build", "source", s.cfg.ID, "repository", repo.FullName, "site", name, "err", err)
+		return nil
 	} else if err != nil {
 		return err
 	}
