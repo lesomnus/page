@@ -236,18 +236,20 @@ func TestSiteKeepsItsDeclaration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := siteFor(r)
-	s.Declared = &Declared{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "*@example.com"}, {Group: "ops", Issuer: "staff"}}}, Hosts: []HostClaim{{Host: "docs.example.io", Since: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}}}
+	s.Declared = &Declared{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "*@example.com"}, {Group: "ops", Issuer: "staff"}, {Account: "github:12345"}}}, Hosts: []HostClaim{{Host: "docs.example.io", Since: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}}}
 	if err = c.SaveSite(ctx, s); err != nil {
 		t.Fatal(err)
 	}
 	got, err := c.GetSite(ctx, "foo")
-	if err != nil || got.Declared == nil || got.Declared.Revision != "commit-1" || len(got.Declared.Access.Allow) != 2 || got.Declared.Access.Inherit {
+	if err != nil || got.Declared == nil || got.Declared.Revision != "commit-1" || len(got.Declared.Access.Allow) != 3 || got.Declared.Access.Allow[2].Account != "github:12345" || got.Declared.Access.Inherit {
 		t.Fatalf("declaration not kept: %+v %v", got.Declared, err)
 	}
 	for _, bad := range []*Declared{
 		{Access: &Access{Allow: []Rule{}}},
 		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "a@example.com", Group: "ops"}}}},
 		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Email: "a*@example.com"}}}},
+		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Account: "github:"}}}},
+		{Revision: "commit-1", Access: &Access{Allow: []Rule{{Account: "github:12345", Group: "ops"}}}},
 		{Revision: "commit-1", Hosts: []HostClaim{{Host: "docs example", Since: time.Now()}}},
 		{Revision: "commit-1", Hosts: []HostClaim{{Host: "Docs.example.io", Since: time.Now()}}},
 		{Revision: "commit-1", Hosts: []HostClaim{{Host: "docs.example.io"}}},

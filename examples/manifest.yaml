@@ -10,7 +10,10 @@ access:
     - email: alice@example.com # exactly this address, verified
     - email: "*@partner.example" # any verified address at that domain: the only wildcard
     - group: acme-partners # a name among the token's groups
+    - account: github:12345 # an account at a provider, among the token's identities: <provider>:<subject>, whole and exact
     - email: bob@example.com # a rule may name the issuer it is about
+      issuer: guests
+    - account: github:12345
       issuer: guests
 hosts: # whole names, lowercase, at most eight; served where the deployment allows them
   - docs.example.io

@@ -33,6 +33,9 @@ func TestDeclaredForms(t *testing.T) {
 		{name: "empty access", body: "access: {}\n", inherit: &yes, allow: []deploy.Rule{}},
 		{name: "empty allow", body: "access:\n  allow: []\n", inherit: &yes, allow: []deploy.Rule{}},
 		{name: "hosts", body: "hosts: [docs.example.io, report.example.io]\n", hosts: []string{"docs.example.io", "report.example.io"}},
+		{name: "account", body: "access:\n  allow:\n    - account: github:12345\n    - account: github:12345\n      issuer: guests\n", inherit: &yes, allow: []deploy.Rule{{Account: "github:12345"}, {Account: "github:12345", Issuer: "guests"}}},
+		{name: "account whose subject holds colons", body: "access:\n  allow:\n    - account: \"oidc:https://idp.example.com:u1\"\n", inherit: &yes, allow: []deploy.Rule{{Account: "oidc:https://idp.example.com:u1"}}},
+		{name: "account of 256 bytes", body: "access:\n  allow:\n    - account: github:" + strings.Repeat("1", 249) + "\n", inherit: &yes, allow: []deploy.Rule{{Account: "github:" + strings.Repeat("1", 249)}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, err := parseManifest("page.yaml", []byte(plainManifest+tt.body))
@@ -76,6 +79,16 @@ var invalidDeclarations = []struct{ name, body string }{
 	{"email not a string", "access:\n  allow:\n    - email: 12\n"},
 	{"issuer not a name", "access:\n  allow:\n    - group: ops\n      issuer: Staff Team\n"},
 	{"key given twice", "access:\n  allow:\n    - group: ops\n      group: dev\n"},
+	{"account empty", "access:\n  allow:\n    - account: \"\"\n"},
+	{"account without a colon", "access:\n  allow:\n    - account: github\n"},
+	{"account without a provider", "access:\n  allow:\n    - account: \":12345\"\n"},
+	{"account without a subject", "access:\n  allow:\n    - account: \"github:\"\n"},
+	{"account with a space", "access:\n  allow:\n    - account: \"github:12 345\"\n"},
+	{"account with a control character", "access:\n  allow:\n    - account: \"github:12\\x01345\"\n"},
+	{"account longer than 256 bytes", "access:\n  allow:\n    - account: github:" + strings.Repeat("1", 250) + "\n"},
+	{"account not a string", "access:\n  allow:\n    - account: 12345\n"},
+	{"account and email in one rule", "access:\n  allow:\n    - account: github:12345\n      email: alice@example.com\n"},
+	{"account and group in one rule", "access:\n  allow:\n    - account: github:12345\n      group: ops\n"},
 	{"hosts not a list", "hosts: docs.example.io\n"},
 	{"host not a string", "hosts: [docs.example.io, 3]\n"},
 	{"host not lowercase", "hosts: [Docs.example.io]\n"},
@@ -103,6 +116,31 @@ func TestInvalidDeclarationsAreRefused(t *testing.T) {
 			}
 			if _, err := declared(m, sha(2)); err == nil {
 				t.Fatal("invalid declaration accepted")
+			}
+		})
+	}
+}
+
+// The rules of a commit that is not the production head are not read, an
+// account's no more than any other.
+func TestInvalidAccountOffTheHeadIsNotRead(t *testing.T) {
+	ctx := context.Background()
+	f, api := fixture(t)
+	cat := deploy.New(storage.NewMemory())
+	cfg := config(api.URL)
+	for _, tt := range invalidDeclarations {
+		if !strings.HasPrefix(tt.name, "account") {
+			continue
+		}
+		t.Run(tt.name, func(t *testing.T) {
+			f.mu.Lock()
+			f.manifests[sha(4)] = plainManifest + tt.body
+			f.mu.Unlock()
+			if err := newSync(t, cat, cfg).Once(ctx); err != nil {
+				t.Fatalf("a preview's account failed the pass: %v", err)
+			}
+			if site := getSite(t, cat); site.Aliases[deploy.AliasToken("branch", "refs/heads/feature/login")].Revision != sha(4) || site.Declared == nil || site.Declared.Access != nil {
+				t.Fatalf("preview not published or its access read: %+v", site.Declared)
 			}
 		})
 	}
@@ -174,11 +212,11 @@ func TestHeadDeclarationIsTheSitesAndOnlyTheHeadIsRead(t *testing.T) {
 	f.mu.Lock()
 	f.head = sha(3)
 	f.branches["main"] = sha(3)
-	f.manifests[sha(3)] = plainManifest + "access:\n  allow:\n    - group: ops\n"
+	f.manifests[sha(3)] = plainManifest + "access:\n  allow:\n    - group: ops\n    - account: github:12345\n"
 	f.mu.Unlock()
 	mustOnce(t, newSync(t, cat, cfg))
 	site = getSite(t, cat)
-	moved := &deploy.Declared{Revision: sha(3), Access: &deploy.Access{Inherit: true, Allow: []deploy.Rule{{Group: "ops"}}}}
+	moved := &deploy.Declared{Revision: sha(3), Access: &deploy.Access{Inherit: true, Allow: []deploy.Rule{{Group: "ops"}, {Account: "github:12345"}}}}
 	if site.Production != pinned || !reflect.DeepEqual(site.Declared, moved) {
 		t.Fatalf("new head: production %s declared %+v", site.Production, site.Declared)
 	}
@@ -290,7 +328,7 @@ func TestManifestExampleParses(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, err := declared(m, sha(1))
-	if err != nil || d.Access == nil || d.Access.Inherit || len(d.Access.Allow) != 4 || m.Publish.Directory != "dist" || !reflect.DeepEqual(hostNames(d), []string{"docs.example.io"}) {
+	if err != nil || d.Access == nil || d.Access.Inherit || len(d.Access.Allow) != 6 || d.Access.Allow[3].Account != "github:12345" || d.Access.Allow[5] != (deploy.Rule{Account: "github:12345", Issuer: "guests"}) || m.Publish.Directory != "dist" || !reflect.DeepEqual(hostNames(d), []string{"docs.example.io"}) {
 		t.Fatalf("examples/manifest.yaml: %+v %v", d, err)
 	}
 }

@@ -39,16 +39,20 @@ type Access struct {
 }
 
 // Rule names a verified address, any verified address at one domain
-// ("*@domain"), or a group, optionally only for one configured issuer.
+// ("*@domain"), a group, or an account at a provider ("<provider>:<subject>",
+// matched whole against the token's identities), optionally only for one
+// configured issuer. A rule is exactly one of these kinds.
 type Rule struct {
-	Email  string `json:"email,omitempty" yaml:"email,omitempty"`
-	Group  string `json:"group,omitempty" yaml:"group,omitempty"`
-	Issuer string `json:"issuer,omitempty" yaml:"issuer,omitempty"`
+	Email   string `json:"email,omitempty" yaml:"email,omitempty"`
+	Group   string `json:"group,omitempty" yaml:"group,omitempty"`
+	Account string `json:"account,omitempty" yaml:"account,omitempty"`
+	Issuer  string `json:"issuer,omitempty" yaml:"issuer,omitempty"`
 }
 
 const (
 	maxRules     = 1000
 	maxRuleValue = 320
+	maxAccount   = 256
 	// MaxHosts bounds the names one site may declare.
 	MaxHosts = 8
 )
@@ -68,18 +72,28 @@ func ValidateRules(field string, rules []Rule) error {
 }
 
 func (r Rule) validate() error {
+	kinds := 0
+	for _, v := range []string{r.Email, r.Group, r.Account} {
+		if v != "" {
+			kinds++
+		}
+	}
 	switch {
-	case r.Email == "" && r.Group == "":
-		return fmt.Errorf("a rule names an email or a group")
-	case r.Email != "" && r.Group != "":
-		return fmt.Errorf("a rule names an email or a group, not both")
+	case kinds == 0:
+		return fmt.Errorf("a rule names an email, a group or an account")
+	case kinds > 1:
+		return fmt.Errorf("a rule names one of an email, a group and an account")
 	case r.Email != "":
 		if err := validEmailPattern(r.Email); err != nil {
 			return err
 		}
-	default:
+	case r.Group != "":
 		if !plainValue(r.Group) {
 			return fmt.Errorf("group must be printable text without spaces")
+		}
+	default:
+		if err := validAccount(r.Account); err != nil {
+			return err
 		}
 	}
 	if r.Issuer != "" && !ValidName(r.Issuer) {
@@ -103,6 +117,22 @@ func validEmailPattern(s string) error {
 		if label == "" {
 			return fmt.Errorf("email: the domain has an empty label")
 		}
+	}
+	return nil
+}
+
+// validAccount checks "<provider>:<subject>": the provider is what comes before
+// the first colon, and the subject, which may hold colons, all after it.
+func validAccount(s string) error {
+	if len(s) > maxAccount {
+		return fmt.Errorf("account: more than %d bytes", maxAccount)
+	}
+	if !plainValue(s) {
+		return fmt.Errorf("account must be printable text without spaces")
+	}
+	provider, subject, ok := strings.Cut(s, ":")
+	if !ok || provider == "" || subject == "" {
+		return fmt.Errorf("account must be <provider>:<subject>, as in github:12345")
 	}
 	return nil
 }

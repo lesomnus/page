@@ -120,7 +120,7 @@ func accessNode(n *yaml.Node) (*deploy.Access, error) {
 		}
 		for i, item := range v.Content {
 			field := fmt.Sprintf("access.allow[%d]", i)
-			rf, err := fields(item, field, "email", "group", "issuer")
+			rf, err := fields(item, field, "email", "group", "account", "issuer")
 			if err != nil {
 				return nil, err
 			}
@@ -128,7 +128,7 @@ func accessNode(n *yaml.Node) (*deploy.Access, error) {
 			for _, kv := range []struct {
 				key string
 				dst *string
-			}{{"email", &r.Email}, {"group", &r.Group}, {"issuer", &r.Issuer}} {
+			}{{"email", &r.Email}, {"group", &r.Group}, {"account", &r.Account}, {"issuer", &r.Issuer}} {
 				if v, ok := rf[kv.key]; ok {
 					if *kv.dst, err = stringNode(v, field+"."+kv.key); err != nil {
 						return nil, err

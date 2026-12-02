@@ -129,6 +129,64 @@ func TestAccessDecision(t *testing.T) {
 	}
 }
 
+func TestAccountRules(t *testing.T) {
+	staff, guests := idtokentest.New(t), idtokentest.New(t)
+	now := time.Now()
+	c := deploy.New(storage.NewMemory())
+	sites := map[string]*deploy.Access{
+		"open":   nil, // the common allow decides
+		"closed": {Inherit: false, Allow: []deploy.Rule{{Email: "nobody@example.com"}}},
+		"app":    {Inherit: false, Allow: []deploy.Rule{{Account: "github:12345"}}},
+		"bound":  {Inherit: false, Allow: []deploy.Rule{{Account: "github:12345", Issuer: "guests"}}},
+		"colons": {Inherit: false, Allow: []deploy.Rule{{Account: "oidc:https://idp.example.com:u1"}}},
+	}
+	for name, access := range sites {
+		save(t, c, publish(t, c, name, "first", map[string]string{"index.html": name}), nil)
+		if access != nil {
+			declare(t, c, name, access)
+		}
+	}
+	// The common allow of staff admits one account and nothing else.
+	h := gated(t, c, Access{Issuers: []AccessIssuer{issuerOf("staff", staff, deploy.Rule{Account: "github:777"}), issuerOf("guests", guests)}})
+	with := func(is *idtokentest.Issuer, identities any) map[string]string {
+		return bearer(is.Sign(is.Claims(now, map[string]any{"identities": identities})))
+	}
+	for _, tc := range []struct {
+		name, site string
+		headers    map[string]string
+		status     int
+	}{
+		{"the account among the token's", "app", with(staff, []string{"google:1", "github:12345"}), 200},
+		{"another account", "app", with(staff, []string{"github:123456"}), 403},
+		{"a prefix of it", "app", with(staff, []string{"github:1234"}), 403},
+		{"another case", "app", with(staff, []string{"GitHub:12345"}), 403},
+		{"surrounded by spaces", "app", with(staff, []string{" github:12345 "}), 403},
+		{"claim absent", "app", bearer(staff.Sign(staff.Claims(now, nil))), 403},
+		{"claim a string", "app", with(staff, "github:12345"), 403},
+		{"claim a list with other than strings", "app", with(staff, []any{"github:12345", 12345}), 403},
+		{"issuer-bound, its issuer", "bound", with(guests, []string{"github:12345"}), 200},
+		{"issuer-bound, another issuer", "bound", with(staff, []string{"github:12345"}), 403},
+		{"a subject holding colons, whole", "colons", with(staff, []string{"oidc:https://idp.example.com:u1"}), 200},
+		{"a subject holding colons, cut", "colons", with(staff, []string{"oidc:https://idp.example.com"}), 403},
+		{"common allow by account", "open", with(staff, []string{"github:777"}), 200},
+		{"common allow, another account", "open", with(staff, []string{"github:12345"}), 403},
+		{"inherit false keeps the common account out", "closed", with(staff, []string{"github:777"}), 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := request(h, "GET", tc.site+".example.com", "/", tc.headers)
+			if w.Code != tc.status {
+				t.Fatalf("got %d %q", w.Code, w.Body.String())
+			}
+			if tc.status == 200 && w.Body.String() != tc.site {
+				t.Fatalf("body %q", w.Body.String())
+			}
+			if tc.status == 403 && w.Body.String() != bodyNotAllowed+"\n" {
+				t.Fatalf("403 answer: %q", w.Body.String())
+			}
+		})
+	}
+}
+
 func TestPublicIsTheProductionHostOnly(t *testing.T) {
 	staff := idtokentest.New(t)
 	c := deploy.New(storage.NewMemory())
@@ -281,17 +339,19 @@ func TestAccessConfiguration(t *testing.T) {
 		return AccessIssuer{Issuer: idtoken.Issuer{Name: name, Issuer: "https://sso.example.com", Audience: audience}, Allow: allow}
 	}
 	for name, a := range map[string]Access{
-		"public not a site name":     {Public: []string{"Not A Site"}},
-		"issuer name not a label":    {Issuers: []AccessIssuer{issuer("Staff", "gateway")}},
-		"invalid common rule":        {Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Email: "a*@example.com"})}},
-		"common rule names issuer":   {Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Group: "ops", Issuer: "staff"})}},
-		"issuer without an audience": {Issuers: []AccessIssuer{issuer("staff", "")}},
+		"public not a site name":           {Public: []string{"Not A Site"}},
+		"issuer name not a label":          {Issuers: []AccessIssuer{issuer("Staff", "gateway")}},
+		"invalid common rule":              {Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Email: "a*@example.com"})}},
+		"common rule names issuer":         {Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Group: "ops", Issuer: "staff"})}},
+		"issuer without an audience":       {Issuers: []AccessIssuer{issuer("staff", "")}},
+		"common account without a subject": {Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Account: "github:"})}},
+		"common account and email":         {Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Account: "github:12345", Email: "alice@example.com"})}},
 	} {
 		if err := a.Validate(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if err := (Access{Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Email: "*@example.com"})}, Public: []string{"welcome"}}).Validate(); err != nil {
+	if err := (Access{Issuers: []AccessIssuer{issuer("staff", "gateway", deploy.Rule{Email: "*@example.com"}, deploy.Rule{Account: "github:12345"})}, Public: []string{"welcome"}}).Validate(); err != nil {
 		t.Fatal(err)
 	}
 }

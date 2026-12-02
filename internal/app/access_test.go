@@ -42,6 +42,7 @@ func TestAccessConfiguration(t *testing.T) {
 		"access:\n  issuers:\n    - name: staff\n      issuer: https://sso.example.com\n      audience: gateway\n      allow:\n        - email: a*@example.com\n",
 		"access:\n  issuers:\n    - name: staff\n      issuer: https://sso.example.com\n      audience: gateway\n      scopes: [groups]\n",
 		"access:\n  public: [Welcome Page]\n",
+		"access:\n  issuers:\n    - name: staff\n      issuer: https://sso.example.com\n      audience: gateway\n      allow:\n        - account: github\n",
 	} {
 		if _, e := Load(configFile(t, bad)); e == nil {
 			t.Fatalf("accepted %q", bad)
@@ -61,7 +62,7 @@ func TestStatusShowsWhoMaySee(t *testing.T) {
 		}
 		s := &deploy.Site{SchemaVersion: deploy.SchemaVersion, Name: name, Owner: "source", RepositoryID: "42-" + name, Production: r.ID}
 		if name == "said" {
-			s.Declared = &deploy.Declared{Revision: "r1", Access: &deploy.Access{Inherit: false, Allow: []deploy.Rule{{Email: "alice@example.com"}, {Group: "ops", Issuer: "staff"}}}}
+			s.Declared = &deploy.Declared{Revision: "r1", Access: &deploy.Access{Inherit: false, Allow: []deploy.Rule{{Email: "alice@example.com"}, {Group: "ops", Issuer: "staff"}, {Account: "github:12345", Issuer: "guests"}}}}
 		}
 		if err := cat.SaveSite(ctx, s); err != nil {
 			t.Fatal(err)
@@ -101,8 +102,20 @@ func TestStatusShowsWhoMaySee(t *testing.T) {
 	}
 	got := status(accessConfig)
 	said := got["said"]
-	if said.Revision != "r1" || said.Declared == nil || said.Declared.Inherit || len(said.Declared.Allow) != 2 || said.Declared.Allow[1].Issuer != "staff" || said.Public || said.Problem != "" {
+	if said.Revision != "r1" || said.Declared == nil || said.Declared.Inherit || len(said.Declared.Allow) != 3 || said.Declared.Allow[1].Issuer != "staff" || said.Public || said.Problem != "" {
 		t.Fatalf("declared site: %+v", said)
+	}
+	// An account rule is shown as the other kinds are: by its key.
+	c, e := Load(configFile(t, accessConfig))
+	if e != nil {
+		t.Fatal(e)
+	}
+	var out bytes.Buffer
+	if err := Status(ctx, c, cat, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"account": "github:12345",`) {
+		t.Fatalf("account rule not shown: %s", out.String())
 	}
 	if !got["welcome"].Public || got["plain"].Public || got["plain"].Declared != nil {
 		t.Fatalf("public by the deployment's word: %+v", got)
@@ -110,6 +123,13 @@ func TestStatusShowsWhoMaySee(t *testing.T) {
 	got = status("base_domain: example.com\n")
 	if got["said"].Problem == "" || got["plain"].Problem != "" {
 		t.Fatalf("no issuer configured: %+v", got)
+	}
+}
+
+func TestCommonAllowTakesAnAccount(t *testing.T) {
+	c, e := Load(configFile(t, "access:\n  issuers:\n    - name: staff\n      issuer: https://sso.example.com\n      audience: gateway\n      allow:\n        - account: github:12345\n"))
+	if e != nil || !reflect.DeepEqual(c.Access.Issuers[0].Allow, []deploy.Rule{{Account: "github:12345"}}) {
+		t.Fatalf("common account: %+v %v", c.Access.Issuers, e)
 	}
 }
 
