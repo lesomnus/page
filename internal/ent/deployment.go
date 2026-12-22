@@ -8,7 +8,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/lesomnus/page/internal/ent/deployment"
+	entdeployment "github.com/lesomnus/page/internal/ent/deployment"
 	"github.com/protobuf-orm/ent"
 	"github.com/protobuf-orm/ent/dialect/sql"
 )
@@ -40,11 +40,11 @@ func (*Deployment) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case deployment.FieldAlias, deployment.FieldSourceId, deployment.FieldSiteAlias, deployment.FieldRevision, deployment.FieldSourceKind, deployment.FieldReleaseId:
+		case entdeployment.FieldAlias, entdeployment.FieldSourceId, entdeployment.FieldSiteAlias, entdeployment.FieldRevision, entdeployment.FieldSourceKind, entdeployment.FieldReleaseId:
 			values[i] = new(sql.NullString)
-		case deployment.FieldDateCreated:
+		case entdeployment.FieldDateCreated:
 			values[i] = new(sql.NullTime)
-		case deployment.FieldId:
+		case entdeployment.FieldId:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -61,49 +61,49 @@ func (_m *Deployment) assignValues(columns []string, values []any) error {
 	}
 	for i := range columns {
 		switch columns[i] {
-		case deployment.FieldId:
+		case entdeployment.FieldId:
 			if value, ok := values[i].(*uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field id", values[i])
 			} else if value != nil {
 				_m.Id = *value
 			}
-		case deployment.FieldAlias:
+		case entdeployment.FieldAlias:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field alias", values[i])
 			} else if value.Valid {
 				_m.Alias = value.String
 			}
-		case deployment.FieldSourceId:
+		case entdeployment.FieldSourceId:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field source_id", values[i])
 			} else if value.Valid {
 				_m.SourceId = value.String
 			}
-		case deployment.FieldSiteAlias:
+		case entdeployment.FieldSiteAlias:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field site_alias", values[i])
 			} else if value.Valid {
 				_m.SiteAlias = value.String
 			}
-		case deployment.FieldRevision:
+		case entdeployment.FieldRevision:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field revision", values[i])
 			} else if value.Valid {
 				_m.Revision = value.String
 			}
-		case deployment.FieldSourceKind:
+		case entdeployment.FieldSourceKind:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field source_kind", values[i])
 			} else if value.Valid {
 				_m.SourceKind = value.String
 			}
-		case deployment.FieldReleaseId:
+		case entdeployment.FieldReleaseId:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field release_id", values[i])
 			} else if value.Valid {
 				_m.ReleaseId = value.String
 			}
-		case deployment.FieldDateCreated:
+		case entdeployment.FieldDateCreated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field date_created", values[i])
 			} else if value.Valid {

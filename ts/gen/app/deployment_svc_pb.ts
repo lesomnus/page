@@ -6,13 +6,14 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Deployment, DeploymentSchema } from "./deployment_pb.js";
 import { file_app_deployment } from "./deployment_pb.js";
+import { file_orm } from "../orm_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file app/deployment_svc.g.proto.
  */
 export const file_app_deployment_svc_g: GenFile = /*@__PURE__*/
-  fileDesc("ChphcHAvZGVwbG95bWVudF9zdmMuZy5wcm90bxIDYXBwIl4KFERlcGxveW1lbnRHZXRSZXF1ZXN0Eh8KA3JlZhgBIAEoCzISLmFwcC5EZXBsb3ltZW50UmVmEiUKBnNlbGVjdBgCIAEoCzIVLmFwcC5EZXBsb3ltZW50U2VsZWN0IiQKDURlcGxveW1lbnRSZWYSDAoCaWQYASABKAxIAEIFCgNrZXkipgEKEERlcGxveW1lbnRTZWxlY3QSCwoDYWxsGAEgASgIEg0KBWFsaWFzGAQgASgIEhEKCXNvdXJjZV9pZBgIIAEoCBISCgpzaXRlX2FsaWFzGAkgASgIEhAKCHJldmlzaW9uGAogASgIEhMKC3NvdXJjZV9raW5kGAsgASgIEhIKCnJlbGVhc2VfaWQYDCABKAgSFAoMZGF0ZV9jcmVhdGVkGA8gASgIIoIBChVEZXBsb3ltZW50TGlzdFJlcXVlc3QSJgoHZmlsdGVycxgBIAMoCzIVLmFwcC5EZXBsb3ltZW50RmlsdGVyEhMKBHNpemUYAiABKAVCBaoBAggCEhQKBWFmdGVyGAMgASgJQgWqAQIIAhIWCgdyZXZlcnNlGAQgASgIQgWqAQIIAiJNChZEZXBsb3ltZW50TGlzdFJlc3BvbnNlEh4KBWl0ZW1zGAEgAygLMg8uYXBwLkRlcGxveW1lbnQSEwoEbmV4dBgCIAEoCUIFqgECCAIiMwoQRGVwbG95bWVudEZpbHRlchIfCgNyZWYYASABKAsyEi5hcHAuRGVwbG95bWVudFJlZjKHAQoRRGVwbG95bWVudFNlcnZpY2USMQoDR2V0EhkuYXBwLkRlcGxveW1lbnRHZXRSZXF1ZXN0Gg8uYXBwLkRlcGxveW1lbnQSPwoETGlzdBIaLmFwcC5EZXBsb3ltZW50TGlzdFJlcXVlc3QaGy5hcHAuRGVwbG95bWVudExpc3RSZXNwb25zZUIaWhhnaXRodWIuY29tL2xlc29tbnVzL3BhZ2ViCGVkaXRpb25zcOgH", [file_app_deployment]);
+  fileDesc("ChphcHAvZGVwbG95bWVudF9zdmMuZy5wcm90bxIDYXBwIl4KFERlcGxveW1lbnRHZXRSZXF1ZXN0Eh8KA3JlZhgBIAEoCzISLmFwcC5EZXBsb3ltZW50UmVmEiUKBnNlbGVjdBgCIAEoCzIVLmFwcC5EZXBsb3ltZW50U2VsZWN0IiwKDURlcGxveW1lbnRSZWYSFAoCaWQYASABKAxCBuqCFgIQQEgAQgUKA2tleSKmAQoQRGVwbG95bWVudFNlbGVjdBILCgNhbGwYASABKAgSDQoFYWxpYXMYBCABKAgSEQoJc291cmNlX2lkGAggASgIEhIKCnNpdGVfYWxpYXMYCSABKAgSEAoIcmV2aXNpb24YCiABKAgSEwoLc291cmNlX2tpbmQYCyABKAgSEgoKcmVsZWFzZV9pZBgMIAEoCBIUCgxkYXRlX2NyZWF0ZWQYDyABKAgiqQEKFURlcGxveW1lbnRMaXN0UmVxdWVzdBImCgdmaWx0ZXJzGAEgAygLMhUuYXBwLkRlcGxveW1lbnRGaWx0ZXISEwoEc2l6ZRgCIAEoBUIFqgECCAISFAoFYWZ0ZXIYAyABKAlCBaoBAggCEhYKB3JldmVyc2UYBCABKAhCBaoBAggCEiUKBnNlbGVjdBgGIAEoCzIVLmFwcC5EZXBsb3ltZW50U2VsZWN0Ik0KFkRlcGxveW1lbnRMaXN0UmVzcG9uc2USHgoFaXRlbXMYASADKAsyDy5hcHAuRGVwbG95bWVudBITCgRuZXh0GAIgASgJQgWqAQIIAiIzChBEZXBsb3ltZW50RmlsdGVyEh8KA3JlZhgBIAEoCzISLmFwcC5EZXBsb3ltZW50UmVmMocBChFEZXBsb3ltZW50U2VydmljZRIxCgNHZXQSGS5hcHAuRGVwbG95bWVudEdldFJlcXVlc3QaDy5hcHAuRGVwbG95bWVudBI/CgRMaXN0EhouYXBwLkRlcGxveW1lbnRMaXN0UmVxdWVzdBobLmFwcC5EZXBsb3ltZW50TGlzdFJlc3BvbnNlQhpaGGdpdGh1Yi5jb20vbGVzb21udXMvcGFnZWIIZWRpdGlvbnNw6Ac", [file_app_deployment, file_orm]);
 
 /**
  * @generated from message app.DeploymentGetRequest
@@ -151,6 +152,20 @@ export type DeploymentListRequest = Message<"app.DeploymentListRequest"> & {
    * @generated from field: bool reverse = 4 [features.field_presence = IMPLICIT];
    */
   reverse: boolean;
+
+  /**
+   * Which fields of each row to answer with, and which edges filled and how
+   * deep, as a Get's select says it. Unset is what a list answers without
+   * one. Each row is read as a Get of it with this select would read it, each
+   * edge through what the caller may see of its entity; a list costs one
+   * read for the rows and one for each edge selected, at any depth, however
+   * many rows the page holds.
+   *
+   * Field 6 in every entity: 5 is the order's, declared or not.
+   *
+   * @generated from field: app.DeploymentSelect select = 6;
+   */
+  select?: DeploymentSelect | undefined;
 };
 
 /**

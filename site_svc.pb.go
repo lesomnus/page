@@ -7,6 +7,7 @@
 package page
 
 import (
+	_ "github.com/protobuf-orm/protobuf-orm/ormpb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -500,6 +501,7 @@ type SiteListRequest struct {
 	xxx_hidden_Size    int32                  `protobuf:"varint,2,opt,name=size"`
 	xxx_hidden_After   string                 `protobuf:"bytes,3,opt,name=after"`
 	xxx_hidden_Reverse bool                   `protobuf:"varint,4,opt,name=reverse"`
+	xxx_hidden_Select  *SiteSelect            `protobuf:"bytes,6,opt,name=select"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -559,6 +561,13 @@ func (x *SiteListRequest) GetReverse() bool {
 	return false
 }
 
+func (x *SiteListRequest) GetSelect() *SiteSelect {
+	if x != nil {
+		return x.xxx_hidden_Select
+	}
+	return nil
+}
+
 func (x *SiteListRequest) SetFilters(v []*SiteFilter) {
 	x.xxx_hidden_Filters = &v
 }
@@ -573,6 +582,21 @@ func (x *SiteListRequest) SetAfter(v string) {
 
 func (x *SiteListRequest) SetReverse(v bool) {
 	x.xxx_hidden_Reverse = v
+}
+
+func (x *SiteListRequest) SetSelect(v *SiteSelect) {
+	x.xxx_hidden_Select = v
+}
+
+func (x *SiteListRequest) HasSelect() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Select != nil
+}
+
+func (x *SiteListRequest) ClearSelect() {
+	x.xxx_hidden_Select = nil
 }
 
 type SiteListRequest_builder struct {
@@ -595,6 +619,15 @@ type SiteListRequest_builder struct {
 	// from the other end. A cursor is of the way it was read, so the next page
 	// carries on that way, and one of the other way is refused.
 	Reverse bool
+	// Which fields of each row to answer with, and which edges filled and how
+	// deep, as a Get's select says it. Unset is what a list answers without
+	// one. Each row is read as a Get of it with this select would read it, each
+	// edge through what the caller may see of its entity; a list costs one
+	// read for the rows and one for each edge selected, at any depth, however
+	// many rows the page holds.
+	//
+	// Field 6 in every entity: 5 is the order's, declared or not.
+	Select *SiteSelect
 }
 
 func (b0 SiteListRequest_builder) Build() *SiteListRequest {
@@ -605,6 +638,7 @@ func (b0 SiteListRequest_builder) Build() *SiteListRequest {
 	x.xxx_hidden_Size = b.Size
 	x.xxx_hidden_After = b.After
 	x.xxx_hidden_Reverse = b.Reverse
+	x.xxx_hidden_Select = b.Select
 	return m0
 }
 
@@ -760,12 +794,12 @@ var File_app_site_svc_g_proto protoreflect.FileDescriptor
 
 const file_app_site_svc_g_proto_rawDesc = "" +
 	"\n" +
-	"\x14app/site_svc.g.proto\x12\x03app\x1a\x0eapp/site.proto\"Y\n" +
+	"\x14app/site_svc.g.proto\x12\x03app\x1a\x0eapp/site.proto\x1a\torm.proto\"Y\n" +
 	"\x0eSiteGetRequest\x12\x1e\n" +
 	"\x03ref\x18\x01 \x01(\v2\f.app.SiteRefR\x03ref\x12'\n" +
-	"\x06select\x18\x02 \x01(\v2\x0f.app.SiteSelectR\x06select\"\"\n" +
-	"\aSiteRef\x12\x10\n" +
-	"\x02id\x18\x01 \x01(\fH\x00R\x02idB\x05\n" +
+	"\x06select\x18\x02 \x01(\v2\x0f.app.SiteSelectR\x06select\"*\n" +
+	"\aSiteRef\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@H\x00R\x02idB\x05\n" +
 	"\x03key\"\xe8\x01\n" +
 	"\n" +
 	"SiteSelect\x12\x10\n" +
@@ -778,12 +812,13 @@ const file_app_site_svc_g_proto_rawDesc = "" +
 	" \x01(\bR\n" +
 	"repository\x12-\n" +
 	"\x12production_release\x18\v \x01(\bR\x11productionRelease\x12!\n" +
-	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\x95\x01\n" +
+	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\xbe\x01\n" +
 	"\x0fSiteListRequest\x12)\n" +
 	"\afilters\x18\x01 \x03(\v2\x0f.app.SiteFilterR\afilters\x12\x19\n" +
 	"\x04size\x18\x02 \x01(\x05B\x05\xaa\x01\x02\b\x02R\x04size\x12\x1b\n" +
 	"\x05after\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x05after\x12\x1f\n" +
-	"\areverse\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x02R\areverse\"N\n" +
+	"\areverse\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x02R\areverse\x12'\n" +
+	"\x06select\x18\x06 \x01(\v2\x0f.app.SiteSelectR\x06select\"N\n" +
 	"\x10SiteListResponse\x12\x1f\n" +
 	"\x05items\x18\x01 \x03(\v2\t.app.SiteR\x05items\x12\x19\n" +
 	"\x04next\x18\x02 \x01(\tB\x05\xaa\x01\x02\b\x02R\x04next\",\n" +
@@ -808,17 +843,18 @@ var file_app_site_svc_g_proto_depIdxs = []int32{
 	1, // 0: app.SiteGetRequest.ref:type_name -> app.SiteRef
 	2, // 1: app.SiteGetRequest.select:type_name -> app.SiteSelect
 	5, // 2: app.SiteListRequest.filters:type_name -> app.SiteFilter
-	6, // 3: app.SiteListResponse.items:type_name -> app.Site
-	1, // 4: app.SiteFilter.ref:type_name -> app.SiteRef
-	0, // 5: app.SiteService.Get:input_type -> app.SiteGetRequest
-	3, // 6: app.SiteService.List:input_type -> app.SiteListRequest
-	6, // 7: app.SiteService.Get:output_type -> app.Site
-	4, // 8: app.SiteService.List:output_type -> app.SiteListResponse
-	7, // [7:9] is the sub-list for method output_type
-	5, // [5:7] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	2, // 3: app.SiteListRequest.select:type_name -> app.SiteSelect
+	6, // 4: app.SiteListResponse.items:type_name -> app.Site
+	1, // 5: app.SiteFilter.ref:type_name -> app.SiteRef
+	0, // 6: app.SiteService.Get:input_type -> app.SiteGetRequest
+	3, // 7: app.SiteService.List:input_type -> app.SiteListRequest
+	6, // 8: app.SiteService.Get:output_type -> app.Site
+	4, // 9: app.SiteService.List:output_type -> app.SiteListResponse
+	8, // [8:10] is the sub-list for method output_type
+	6, // [6:8] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_app_site_svc_g_proto_init() }

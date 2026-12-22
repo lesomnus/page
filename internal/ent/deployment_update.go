@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/lesomnus/page/internal/ent/deployment"
+	entdeployment "github.com/lesomnus/page/internal/ent/deployment"
 	"github.com/lesomnus/page/internal/ent/predicate"
 	"github.com/protobuf-orm/ent/dialect/sql"
 	"github.com/protobuf-orm/ent/dialect/sql/sqlgraph"
@@ -151,7 +151,7 @@ func (_u *DeploymentUpdate) Modify(modifiers ...func(u *sql.UpdateBuilder)) *Dep
 }
 
 func (_u *DeploymentUpdate) sqlSave(ctx context.Context) (_node int, err error) {
-	_spec := sqlgraph.NewUpdateSpec(deployment.Table, deployment.Columns, sqlgraph.NewFieldSpec(deployment.FieldId, field.TypeUuid))
+	_spec := sqlgraph.NewUpdateSpec(entdeployment.Table, entdeployment.Columns, sqlgraph.NewFieldSpec(entdeployment.FieldId, field.TypeUuid))
 	if ps := _u.mutation.Predicates(); len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
 			for i := range ps {
@@ -160,48 +160,48 @@ func (_u *DeploymentUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 		}
 	}
 	if value, ok := _u.mutation.Alias(); ok {
-		_spec.SetField(deployment.FieldAlias, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldAlias, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldAlias); ok {
-		_spec.SetField(deployment.FieldAlias, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldAlias); ok {
+		_spec.SetField(entdeployment.FieldAlias, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SourceId(); ok {
-		_spec.SetField(deployment.FieldSourceId, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSourceId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldSourceId); ok {
-		_spec.SetField(deployment.FieldSourceId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldSourceId); ok {
+		_spec.SetField(entdeployment.FieldSourceId, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SiteAlias(); ok {
-		_spec.SetField(deployment.FieldSiteAlias, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSiteAlias, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldSiteAlias); ok {
-		_spec.SetField(deployment.FieldSiteAlias, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldSiteAlias); ok {
+		_spec.SetField(entdeployment.FieldSiteAlias, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.Revision(); ok {
-		_spec.SetField(deployment.FieldRevision, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldRevision, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldRevision); ok {
-		_spec.SetField(deployment.FieldRevision, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldRevision); ok {
+		_spec.SetField(entdeployment.FieldRevision, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SourceKind(); ok {
-		_spec.SetField(deployment.FieldSourceKind, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSourceKind, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldSourceKind); ok {
-		_spec.SetField(deployment.FieldSourceKind, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldSourceKind); ok {
+		_spec.SetField(entdeployment.FieldSourceKind, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.ReleaseId(); ok {
-		_spec.SetField(deployment.FieldReleaseId, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldReleaseId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldReleaseId); ok {
-		_spec.SetField(deployment.FieldReleaseId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldReleaseId); ok {
+		_spec.SetField(entdeployment.FieldReleaseId, field.TypeString, e)
 	}
 	if _u.mutation.DateCreatedCleared() {
-		_spec.ClearField(deployment.FieldDateCreated, field.TypeTime)
+		_spec.ClearField(entdeployment.FieldDateCreated, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
-			err = &NotFoundError{deployment.Label}
+			err = &NotFoundError{entdeployment.Label}
 		} else if sqlgraph.IsConstraintError(err) {
 			err = &ConstraintError{msg: err.Error(), wrap: err}
 		}
@@ -356,7 +356,7 @@ func (_u *DeploymentUpdateOne) Modify(modifiers ...func(u *sql.UpdateBuilder)) *
 }
 
 func (_u *DeploymentUpdateOne) sqlSave(ctx context.Context) (_node *Deployment, err error) {
-	_spec := sqlgraph.NewUpdateSpec(deployment.Table, deployment.Columns, sqlgraph.NewFieldSpec(deployment.FieldId, field.TypeUuid))
+	_spec := sqlgraph.NewUpdateSpec(entdeployment.Table, entdeployment.Columns, sqlgraph.NewFieldSpec(entdeployment.FieldId, field.TypeUuid))
 	id, ok := _u.mutation.Id()
 	if !ok {
 		return nil, &ValidationError{Name: "id", err: errors.New(`ent: missing "Deployment.id" for update`)}
@@ -364,12 +364,12 @@ func (_u *DeploymentUpdateOne) sqlSave(ctx context.Context) (_node *Deployment, 
 	_spec.Node.Id.Value = id
 	if fields := _u.fields; len(fields) > 0 {
 		_spec.Node.Columns = make([]string, 0, len(fields))
-		_spec.Node.Columns = append(_spec.Node.Columns, deployment.FieldId)
+		_spec.Node.Columns = append(_spec.Node.Columns, entdeployment.FieldId)
 		for _, f := range fields {
-			if !deployment.ValidColumn(f) {
+			if !entdeployment.ValidColumn(f) {
 				return nil, &ValidationError{Name: f, err: fmt.Errorf("ent: invalid field %q for query", f)}
 			}
-			if f != deployment.FieldId {
+			if f != entdeployment.FieldId {
 				_spec.Node.Columns = append(_spec.Node.Columns, f)
 			}
 		}
@@ -382,43 +382,43 @@ func (_u *DeploymentUpdateOne) sqlSave(ctx context.Context) (_node *Deployment, 
 		}
 	}
 	if value, ok := _u.mutation.Alias(); ok {
-		_spec.SetField(deployment.FieldAlias, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldAlias, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldAlias); ok {
-		_spec.SetField(deployment.FieldAlias, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldAlias); ok {
+		_spec.SetField(entdeployment.FieldAlias, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SourceId(); ok {
-		_spec.SetField(deployment.FieldSourceId, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSourceId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldSourceId); ok {
-		_spec.SetField(deployment.FieldSourceId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldSourceId); ok {
+		_spec.SetField(entdeployment.FieldSourceId, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SiteAlias(); ok {
-		_spec.SetField(deployment.FieldSiteAlias, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSiteAlias, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldSiteAlias); ok {
-		_spec.SetField(deployment.FieldSiteAlias, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldSiteAlias); ok {
+		_spec.SetField(entdeployment.FieldSiteAlias, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.Revision(); ok {
-		_spec.SetField(deployment.FieldRevision, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldRevision, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldRevision); ok {
-		_spec.SetField(deployment.FieldRevision, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldRevision); ok {
+		_spec.SetField(entdeployment.FieldRevision, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SourceKind(); ok {
-		_spec.SetField(deployment.FieldSourceKind, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSourceKind, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldSourceKind); ok {
-		_spec.SetField(deployment.FieldSourceKind, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldSourceKind); ok {
+		_spec.SetField(entdeployment.FieldSourceKind, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.ReleaseId(); ok {
-		_spec.SetField(deployment.FieldReleaseId, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldReleaseId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(deployment.FieldReleaseId); ok {
-		_spec.SetField(deployment.FieldReleaseId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entdeployment.FieldReleaseId); ok {
+		_spec.SetField(entdeployment.FieldReleaseId, field.TypeString, e)
 	}
 	if _u.mutation.DateCreatedCleared() {
-		_spec.ClearField(deployment.FieldDateCreated, field.TypeTime)
+		_spec.ClearField(entdeployment.FieldDateCreated, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &Deployment{config: _u.config}
@@ -426,7 +426,7 @@ func (_u *DeploymentUpdateOne) sqlSave(ctx context.Context) (_node *Deployment, 
 	_spec.ScanValues = _node.scanValues
 	if err = sqlgraph.UpdateNode(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
-			err = &NotFoundError{deployment.Label}
+			err = &NotFoundError{entdeployment.Label}
 		} else if sqlgraph.IsConstraintError(err) {
 			err = &ConstraintError{msg: err.Error(), wrap: err}
 		}

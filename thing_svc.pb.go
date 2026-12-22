@@ -7,7 +7,7 @@
 package page
 
 import (
-	patchpb "github.com/lesomnus/protobuf-patch/patchpb"
+	_ "github.com/protobuf-orm/protobuf-orm/ormpb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -997,99 +997,6 @@ func (b0 ThingPatchRequest_builder) Build() *ThingPatchRequest {
 	return m0
 }
 
-type ThingApplyRequest struct {
-	state            protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Ref   *ThingRef              `protobuf:"bytes,1,opt,name=ref"`
-	xxx_hidden_Patch *patchpb.Patch         `protobuf:"bytes,2,opt,name=patch"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *ThingApplyRequest) Reset() {
-	*x = ThingApplyRequest{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ThingApplyRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ThingApplyRequest) ProtoMessage() {}
-
-func (x *ThingApplyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *ThingApplyRequest) GetRef() *ThingRef {
-	if x != nil {
-		return x.xxx_hidden_Ref
-	}
-	return nil
-}
-
-func (x *ThingApplyRequest) GetPatch() *patchpb.Patch {
-	if x != nil {
-		return x.xxx_hidden_Patch
-	}
-	return nil
-}
-
-func (x *ThingApplyRequest) SetRef(v *ThingRef) {
-	x.xxx_hidden_Ref = v
-}
-
-func (x *ThingApplyRequest) SetPatch(v *patchpb.Patch) {
-	x.xxx_hidden_Patch = v
-}
-
-func (x *ThingApplyRequest) HasRef() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Ref != nil
-}
-
-func (x *ThingApplyRequest) HasPatch() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Patch != nil
-}
-
-func (x *ThingApplyRequest) ClearRef() {
-	x.xxx_hidden_Ref = nil
-}
-
-func (x *ThingApplyRequest) ClearPatch() {
-	x.xxx_hidden_Patch = nil
-}
-
-type ThingApplyRequest_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	Ref   *ThingRef
-	Patch *patchpb.Patch
-}
-
-func (b0 ThingApplyRequest_builder) Build() *ThingApplyRequest {
-	m0 := &ThingApplyRequest{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Ref = b.Ref
-	x.xxx_hidden_Patch = b.Patch
-	return m0
-}
-
 type ThingEraseResponse struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Erased      bool                   `protobuf:"varint,1,opt,name=erased"`
@@ -1101,7 +1008,7 @@ type ThingEraseResponse struct {
 
 func (x *ThingEraseResponse) Reset() {
 	*x = ThingEraseResponse{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[7]
+	mi := &file_app_thing_svc_g_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1113,7 +1020,7 @@ func (x *ThingEraseResponse) String() string {
 func (*ThingEraseResponse) ProtoMessage() {}
 
 func (x *ThingEraseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[7]
+	mi := &file_app_thing_svc_g_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1176,13 +1083,14 @@ type ThingListRequest struct {
 	xxx_hidden_Size    int32                  `protobuf:"varint,2,opt,name=size"`
 	xxx_hidden_After   string                 `protobuf:"bytes,3,opt,name=after"`
 	xxx_hidden_Reverse bool                   `protobuf:"varint,4,opt,name=reverse"`
+	xxx_hidden_Select  *ThingSelect           `protobuf:"bytes,6,opt,name=select"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ThingListRequest) Reset() {
 	*x = ThingListRequest{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[8]
+	mi := &file_app_thing_svc_g_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1194,7 +1102,7 @@ func (x *ThingListRequest) String() string {
 func (*ThingListRequest) ProtoMessage() {}
 
 func (x *ThingListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[8]
+	mi := &file_app_thing_svc_g_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1235,6 +1143,13 @@ func (x *ThingListRequest) GetReverse() bool {
 	return false
 }
 
+func (x *ThingListRequest) GetSelect() *ThingSelect {
+	if x != nil {
+		return x.xxx_hidden_Select
+	}
+	return nil
+}
+
 func (x *ThingListRequest) SetFilters(v []*ThingFilter) {
 	x.xxx_hidden_Filters = &v
 }
@@ -1249,6 +1164,21 @@ func (x *ThingListRequest) SetAfter(v string) {
 
 func (x *ThingListRequest) SetReverse(v bool) {
 	x.xxx_hidden_Reverse = v
+}
+
+func (x *ThingListRequest) SetSelect(v *ThingSelect) {
+	x.xxx_hidden_Select = v
+}
+
+func (x *ThingListRequest) HasSelect() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Select != nil
+}
+
+func (x *ThingListRequest) ClearSelect() {
+	x.xxx_hidden_Select = nil
 }
 
 type ThingListRequest_builder struct {
@@ -1271,6 +1201,15 @@ type ThingListRequest_builder struct {
 	// from the other end. A cursor is of the way it was read, so the next page
 	// carries on that way, and one of the other way is refused.
 	Reverse bool
+	// Which fields of each row to answer with, and which edges filled and how
+	// deep, as a Get's select says it. Unset is what a list answers without
+	// one. Each row is read as a Get of it with this select would read it, each
+	// edge through what the caller may see of its entity; a list costs one
+	// read for the rows and one for each edge selected, at any depth, however
+	// many rows the page holds.
+	//
+	// Field 6 in every entity: 5 is the order's, declared or not.
+	Select *ThingSelect
 }
 
 func (b0 ThingListRequest_builder) Build() *ThingListRequest {
@@ -1281,6 +1220,7 @@ func (b0 ThingListRequest_builder) Build() *ThingListRequest {
 	x.xxx_hidden_Size = b.Size
 	x.xxx_hidden_After = b.After
 	x.xxx_hidden_Reverse = b.Reverse
+	x.xxx_hidden_Select = b.Select
 	return m0
 }
 
@@ -1294,7 +1234,7 @@ type ThingListResponse struct {
 
 func (x *ThingListResponse) Reset() {
 	*x = ThingListResponse{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[9]
+	mi := &file_app_thing_svc_g_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1306,7 +1246,7 @@ func (x *ThingListResponse) String() string {
 func (*ThingListResponse) ProtoMessage() {}
 
 func (x *ThingListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[9]
+	mi := &file_app_thing_svc_g_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1373,7 +1313,7 @@ type ThingFilter struct {
 
 func (x *ThingFilter) Reset() {
 	*x = ThingFilter{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[10]
+	mi := &file_app_thing_svc_g_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1385,7 +1325,7 @@ func (x *ThingFilter) String() string {
 func (*ThingFilter) ProtoMessage() {}
 
 func (x *ThingFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[10]
+	mi := &file_app_thing_svc_g_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1442,7 +1382,7 @@ type ThingWatchRequest struct {
 
 func (x *ThingWatchRequest) Reset() {
 	*x = ThingWatchRequest{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[11]
+	mi := &file_app_thing_svc_g_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1454,7 +1394,7 @@ func (x *ThingWatchRequest) String() string {
 func (*ThingWatchRequest) ProtoMessage() {}
 
 func (x *ThingWatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[11]
+	mi := &file_app_thing_svc_g_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,13 +1432,15 @@ func (x *ThingWatchRequest) SetSkipSnapshot(v bool) {
 type ThingWatchRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Which rows to watch, in the same words List takes them: what is watched is
-	// what that list would answer with, now and afterwards.
+	// Which rows to watch, each named by its filter's ref. A filter that names
+	// no row is refused, though List takes it: what a stream is about is the
+	// rows its filters name, resolved once when it opens, and not what a List
+	// of the same filters would answer later. The first message is that List's
+	// answer now.
 	//
-	// Required, and bounded the way a List is -- for a heavier reason. A list
-	// runs its filters once; a watch runs them again for every write that touches
-	// the entity, for as long as the stream is open. A watch with no filters is
-	// the whole table, forever, which is the one shape that has no cap at all.
+	// Required, and bounded as a List's filters are. A watch with no filters
+	// would be the whole table, forever, which is the one shape that has no cap
+	// at all.
 	Filters []*ThingFilter
 	// Skip what is there now and send only what changes from here.
 	//
@@ -1526,7 +1468,7 @@ type ThingWatchResponse struct {
 
 func (x *ThingWatchResponse) Reset() {
 	*x = ThingWatchResponse{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[12]
+	mi := &file_app_thing_svc_g_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1538,7 +1480,7 @@ func (x *ThingWatchResponse) String() string {
 func (*ThingWatchResponse) ProtoMessage() {}
 
 func (x *ThingWatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[12]
+	mi := &file_app_thing_svc_g_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1590,7 +1532,7 @@ type ThingWatchItem struct {
 
 func (x *ThingWatchItem) Reset() {
 	*x = ThingWatchItem{}
-	mi := &file_app_thing_svc_g_proto_msgTypes[13]
+	mi := &file_app_thing_svc_g_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1602,7 +1544,7 @@ func (x *ThingWatchItem) String() string {
 func (*ThingWatchItem) ProtoMessage() {}
 
 func (x *ThingWatchItem) ProtoReflect() protoreflect.Message {
-	mi := &file_app_thing_svc_g_proto_msgTypes[13]
+	mi := &file_app_thing_svc_g_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1679,7 +1621,7 @@ type ThingWatchItem_builder struct {
 	// Which row. Always said, since one that is gone still has to be named.
 	Id []byte
 	// The row as it is now, and **absent when it is no longer one this caller may
-	// see**: erased, or moved out of the filters this stream named.
+	// see** as a write to it left it: erased, or out of this caller's sight.
 	//
 	// Absence is the whole of how a removal is said. There is no flag for it, and
 	// there is deliberately no way to tell those two apart -- a stream that
@@ -1687,7 +1629,8 @@ type ThingWatchItem_builder struct {
 	// about rows that stopped being theirs, which is the thing the wall is for.
 	//
 	// It is only ever said about a row this stream has already carried. One that
-	// never matched is not news.
+	// never matched is not news. And only of a row a write touched: a row that
+	// left this caller's sight because what they may see changed is not said.
 	Value *Thing
 	// The RPC that changed it, by the name gRPC knows it by. It is what the
 	// caller of *that* RPC asked for and not the write it became, so an RPC
@@ -1715,18 +1658,18 @@ var File_app_thing_svc_g_proto protoreflect.FileDescriptor
 
 const file_app_thing_svc_g_proto_rawDesc = "" +
 	"\n" +
-	"\x15app/thing_svc.g.proto\x12\x03app\x1a\x1dapp/payday/tenant_svc.g.proto\x1a\x0fapp/thing.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x11patch/patch.proto\"\xc0\x01\n" +
-	"\x0fThingAddRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\fR\x02id\x12&\n" +
+	"\x15app/thing_svc.g.proto\x12\x03app\x1a\x1dapp/payday/tenant_svc.g.proto\x1a\x0fapp/thing.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\"\xc8\x01\n" +
+	"\x0fThingAddRequest\x12\x16\n" +
+	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@R\x02id\x12&\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x0e.app.TenantRefR\x06tenant\x12\x1b\n" +
 	"\x05alias\x18\x04 \x01(\tB\x05\xaa\x01\x02\b\x02R\x05alias\x12\x19\n" +
 	"\x04desc\x18\x06 \x01(\tB\x05\xaa\x01\x02\b\x02R\x04desc\x12=\n" +
 	"\fdate_created\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\vdateCreated\"\\\n" +
 	"\x0fThingGetRequest\x12\x1f\n" +
 	"\x03ref\x18\x01 \x01(\v2\r.app.ThingRefR\x03ref\x12(\n" +
-	"\x06select\x18\x02 \x01(\v2\x10.app.ThingSelectR\x06select\"N\n" +
-	"\bThingRef\x12\x10\n" +
-	"\x02id\x18\x01 \x01(\fH\x00R\x02id\x12)\n" +
+	"\x06select\x18\x02 \x01(\v2\x10.app.ThingSelectR\x06select\"V\n" +
+	"\bThingRef\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@H\x00R\x02id\x12)\n" +
 	"\x04slug\x18\x04 \x01(\v2\x13.app.ThingRefBySlugH\x00R\x04slugB\x05\n" +
 	"\x03key\"N\n" +
 	"\x0eThingRefBySlug\x12\x14\n" +
@@ -1746,17 +1689,15 @@ const file_app_thing_svc_g_proto_rawDesc = "" +
 	"\x05alias\x18\b \x01(\tR\x05alias\x12\x12\n" +
 	"\x04desc\x18\f \x01(\tR\x04desc\x12=\n" +
 	"\fdate_updated\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\vdateUpdated\x12,\n" +
-	"\x12date_updated_force\x18\x1b \x01(\bR\x10dateUpdatedForce\"X\n" +
-	"\x11ThingApplyRequest\x12\x1f\n" +
-	"\x03ref\x18\x01 \x01(\v2\r.app.ThingRefR\x03ref\x12\"\n" +
-	"\x05patch\x18\x02 \x01(\v2\f.patch.PatchR\x05patch\",\n" +
+	"\x12date_updated_force\x18\x1b \x01(\bR\x10dateUpdatedForce\",\n" +
 	"\x12ThingEraseResponse\x12\x16\n" +
-	"\x06erased\x18\x01 \x01(\bR\x06erased\"\x97\x01\n" +
+	"\x06erased\x18\x01 \x01(\bR\x06erased\"\xc1\x01\n" +
 	"\x10ThingListRequest\x12*\n" +
 	"\afilters\x18\x01 \x03(\v2\x10.app.ThingFilterR\afilters\x12\x19\n" +
 	"\x04size\x18\x02 \x01(\x05B\x05\xaa\x01\x02\b\x02R\x04size\x12\x1b\n" +
 	"\x05after\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x05after\x12\x1f\n" +
-	"\areverse\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x02R\areverse\"P\n" +
+	"\areverse\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x02R\areverse\x12(\n" +
+	"\x06select\x18\x06 \x01(\v2\x10.app.ThingSelectR\x06select\"P\n" +
 	"\x11ThingListResponse\x12 \n" +
 	"\x05items\x18\x01 \x03(\v2\n" +
 	".app.ThingR\x05items\x12\x19\n" +
@@ -1772,21 +1713,19 @@ const file_app_thing_svc_g_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12 \n" +
 	"\x05value\x18\x02 \x01(\v2\n" +
 	".app.ThingR\x05value\x12\x1d\n" +
-	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action2\xde\x02\n" +
+	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action2\xb1\x02\n" +
 	"\fThingService\x12'\n" +
 	"\x03Add\x12\x14.app.ThingAddRequest\x1a\n" +
 	".app.Thing\x12'\n" +
 	"\x03Get\x12\x14.app.ThingGetRequest\x1a\n" +
 	".app.Thing\x12+\n" +
 	"\x05Patch\x12\x16.app.ThingPatchRequest\x1a\n" +
-	".app.Thing\x12+\n" +
-	"\x05Apply\x12\x16.app.ThingApplyRequest\x1a\n" +
 	".app.Thing\x12/\n" +
 	"\x05Erase\x12\r.app.ThingRef\x1a\x17.app.ThingEraseResponse\x125\n" +
 	"\x04List\x12\x15.app.ThingListRequest\x1a\x16.app.ThingListResponse\x12:\n" +
 	"\x05Watch\x12\x16.app.ThingWatchRequest\x1a\x17.app.ThingWatchResponse0\x01B\x1aZ\x18github.com/lesomnus/pageb\beditionsp\xe8\a"
 
-var file_app_thing_svc_g_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_app_thing_svc_g_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_app_thing_svc_g_proto_goTypes = []any{
 	(*ThingAddRequest)(nil),       // 0: app.ThingAddRequest
 	(*ThingGetRequest)(nil),       // 1: app.ThingGetRequest
@@ -1794,57 +1733,52 @@ var file_app_thing_svc_g_proto_goTypes = []any{
 	(*ThingRefBySlug)(nil),        // 3: app.ThingRefBySlug
 	(*ThingSelect)(nil),           // 4: app.ThingSelect
 	(*ThingPatchRequest)(nil),     // 5: app.ThingPatchRequest
-	(*ThingApplyRequest)(nil),     // 6: app.ThingApplyRequest
-	(*ThingEraseResponse)(nil),    // 7: app.ThingEraseResponse
-	(*ThingListRequest)(nil),      // 8: app.ThingListRequest
-	(*ThingListResponse)(nil),     // 9: app.ThingListResponse
-	(*ThingFilter)(nil),           // 10: app.ThingFilter
-	(*ThingWatchRequest)(nil),     // 11: app.ThingWatchRequest
-	(*ThingWatchResponse)(nil),    // 12: app.ThingWatchResponse
-	(*ThingWatchItem)(nil),        // 13: app.ThingWatchItem
-	(*TenantRef)(nil),             // 14: app.TenantRef
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
-	(*TenantSelect)(nil),          // 16: app.TenantSelect
-	(*patchpb.Patch)(nil),         // 17: patch.Patch
-	(*Thing)(nil),                 // 18: app.Thing
+	(*ThingEraseResponse)(nil),    // 6: app.ThingEraseResponse
+	(*ThingListRequest)(nil),      // 7: app.ThingListRequest
+	(*ThingListResponse)(nil),     // 8: app.ThingListResponse
+	(*ThingFilter)(nil),           // 9: app.ThingFilter
+	(*ThingWatchRequest)(nil),     // 10: app.ThingWatchRequest
+	(*ThingWatchResponse)(nil),    // 11: app.ThingWatchResponse
+	(*ThingWatchItem)(nil),        // 12: app.ThingWatchItem
+	(*TenantRef)(nil),             // 13: app.TenantRef
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*TenantSelect)(nil),          // 15: app.TenantSelect
+	(*Thing)(nil),                 // 16: app.Thing
 }
 var file_app_thing_svc_g_proto_depIdxs = []int32{
-	14, // 0: app.ThingAddRequest.tenant:type_name -> app.TenantRef
-	15, // 1: app.ThingAddRequest.date_created:type_name -> google.protobuf.Timestamp
+	13, // 0: app.ThingAddRequest.tenant:type_name -> app.TenantRef
+	14, // 1: app.ThingAddRequest.date_created:type_name -> google.protobuf.Timestamp
 	2,  // 2: app.ThingGetRequest.ref:type_name -> app.ThingRef
 	4,  // 3: app.ThingGetRequest.select:type_name -> app.ThingSelect
 	3,  // 4: app.ThingRef.slug:type_name -> app.ThingRefBySlug
-	14, // 5: app.ThingRefBySlug.tenant:type_name -> app.TenantRef
-	16, // 6: app.ThingSelect.tenant:type_name -> app.TenantSelect
+	13, // 5: app.ThingRefBySlug.tenant:type_name -> app.TenantRef
+	15, // 6: app.ThingSelect.tenant:type_name -> app.TenantSelect
 	2,  // 7: app.ThingPatchRequest.ref:type_name -> app.ThingRef
-	15, // 8: app.ThingPatchRequest.date_updated:type_name -> google.protobuf.Timestamp
-	2,  // 9: app.ThingApplyRequest.ref:type_name -> app.ThingRef
-	17, // 10: app.ThingApplyRequest.patch:type_name -> patch.Patch
-	10, // 11: app.ThingListRequest.filters:type_name -> app.ThingFilter
-	18, // 12: app.ThingListResponse.items:type_name -> app.Thing
-	2,  // 13: app.ThingFilter.ref:type_name -> app.ThingRef
-	10, // 14: app.ThingWatchRequest.filters:type_name -> app.ThingFilter
-	13, // 15: app.ThingWatchResponse.items:type_name -> app.ThingWatchItem
-	18, // 16: app.ThingWatchItem.value:type_name -> app.Thing
-	0,  // 17: app.ThingService.Add:input_type -> app.ThingAddRequest
-	1,  // 18: app.ThingService.Get:input_type -> app.ThingGetRequest
-	5,  // 19: app.ThingService.Patch:input_type -> app.ThingPatchRequest
-	6,  // 20: app.ThingService.Apply:input_type -> app.ThingApplyRequest
-	2,  // 21: app.ThingService.Erase:input_type -> app.ThingRef
-	8,  // 22: app.ThingService.List:input_type -> app.ThingListRequest
-	11, // 23: app.ThingService.Watch:input_type -> app.ThingWatchRequest
-	18, // 24: app.ThingService.Add:output_type -> app.Thing
-	18, // 25: app.ThingService.Get:output_type -> app.Thing
-	18, // 26: app.ThingService.Patch:output_type -> app.Thing
-	18, // 27: app.ThingService.Apply:output_type -> app.Thing
-	7,  // 28: app.ThingService.Erase:output_type -> app.ThingEraseResponse
-	9,  // 29: app.ThingService.List:output_type -> app.ThingListResponse
-	12, // 30: app.ThingService.Watch:output_type -> app.ThingWatchResponse
-	24, // [24:31] is the sub-list for method output_type
-	17, // [17:24] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	14, // 8: app.ThingPatchRequest.date_updated:type_name -> google.protobuf.Timestamp
+	9,  // 9: app.ThingListRequest.filters:type_name -> app.ThingFilter
+	4,  // 10: app.ThingListRequest.select:type_name -> app.ThingSelect
+	16, // 11: app.ThingListResponse.items:type_name -> app.Thing
+	2,  // 12: app.ThingFilter.ref:type_name -> app.ThingRef
+	9,  // 13: app.ThingWatchRequest.filters:type_name -> app.ThingFilter
+	12, // 14: app.ThingWatchResponse.items:type_name -> app.ThingWatchItem
+	16, // 15: app.ThingWatchItem.value:type_name -> app.Thing
+	0,  // 16: app.ThingService.Add:input_type -> app.ThingAddRequest
+	1,  // 17: app.ThingService.Get:input_type -> app.ThingGetRequest
+	5,  // 18: app.ThingService.Patch:input_type -> app.ThingPatchRequest
+	2,  // 19: app.ThingService.Erase:input_type -> app.ThingRef
+	7,  // 20: app.ThingService.List:input_type -> app.ThingListRequest
+	10, // 21: app.ThingService.Watch:input_type -> app.ThingWatchRequest
+	16, // 22: app.ThingService.Add:output_type -> app.Thing
+	16, // 23: app.ThingService.Get:output_type -> app.Thing
+	16, // 24: app.ThingService.Patch:output_type -> app.Thing
+	6,  // 25: app.ThingService.Erase:output_type -> app.ThingEraseResponse
+	8,  // 26: app.ThingService.List:output_type -> app.ThingListResponse
+	11, // 27: app.ThingService.Watch:output_type -> app.ThingWatchResponse
+	22, // [22:28] is the sub-list for method output_type
+	16, // [16:22] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_app_thing_svc_g_proto_init() }
@@ -1864,7 +1798,7 @@ func file_app_thing_svc_g_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_thing_svc_g_proto_rawDesc), len(file_app_thing_svc_g_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

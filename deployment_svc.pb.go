@@ -7,6 +7,7 @@
 package page
 
 import (
+	_ "github.com/protobuf-orm/protobuf-orm/ormpb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -530,6 +531,7 @@ type DeploymentListRequest struct {
 	xxx_hidden_Size    int32                  `protobuf:"varint,2,opt,name=size"`
 	xxx_hidden_After   string                 `protobuf:"bytes,3,opt,name=after"`
 	xxx_hidden_Reverse bool                   `protobuf:"varint,4,opt,name=reverse"`
+	xxx_hidden_Select  *DeploymentSelect      `protobuf:"bytes,6,opt,name=select"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -589,6 +591,13 @@ func (x *DeploymentListRequest) GetReverse() bool {
 	return false
 }
 
+func (x *DeploymentListRequest) GetSelect() *DeploymentSelect {
+	if x != nil {
+		return x.xxx_hidden_Select
+	}
+	return nil
+}
+
 func (x *DeploymentListRequest) SetFilters(v []*DeploymentFilter) {
 	x.xxx_hidden_Filters = &v
 }
@@ -603,6 +612,21 @@ func (x *DeploymentListRequest) SetAfter(v string) {
 
 func (x *DeploymentListRequest) SetReverse(v bool) {
 	x.xxx_hidden_Reverse = v
+}
+
+func (x *DeploymentListRequest) SetSelect(v *DeploymentSelect) {
+	x.xxx_hidden_Select = v
+}
+
+func (x *DeploymentListRequest) HasSelect() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Select != nil
+}
+
+func (x *DeploymentListRequest) ClearSelect() {
+	x.xxx_hidden_Select = nil
 }
 
 type DeploymentListRequest_builder struct {
@@ -625,6 +649,15 @@ type DeploymentListRequest_builder struct {
 	// from the other end. A cursor is of the way it was read, so the next page
 	// carries on that way, and one of the other way is refused.
 	Reverse bool
+	// Which fields of each row to answer with, and which edges filled and how
+	// deep, as a Get's select says it. Unset is what a list answers without
+	// one. Each row is read as a Get of it with this select would read it, each
+	// edge through what the caller may see of its entity; a list costs one
+	// read for the rows and one for each edge selected, at any depth, however
+	// many rows the page holds.
+	//
+	// Field 6 in every entity: 5 is the order's, declared or not.
+	Select *DeploymentSelect
 }
 
 func (b0 DeploymentListRequest_builder) Build() *DeploymentListRequest {
@@ -635,6 +668,7 @@ func (b0 DeploymentListRequest_builder) Build() *DeploymentListRequest {
 	x.xxx_hidden_Size = b.Size
 	x.xxx_hidden_After = b.After
 	x.xxx_hidden_Reverse = b.Reverse
+	x.xxx_hidden_Select = b.Select
 	return m0
 }
 
@@ -790,12 +824,12 @@ var File_app_deployment_svc_g_proto protoreflect.FileDescriptor
 
 const file_app_deployment_svc_g_proto_rawDesc = "" +
 	"\n" +
-	"\x1aapp/deployment_svc.g.proto\x12\x03app\x1a\x14app/deployment.proto\"k\n" +
+	"\x1aapp/deployment_svc.g.proto\x12\x03app\x1a\x14app/deployment.proto\x1a\torm.proto\"k\n" +
 	"\x14DeploymentGetRequest\x12$\n" +
 	"\x03ref\x18\x01 \x01(\v2\x12.app.DeploymentRefR\x03ref\x12-\n" +
-	"\x06select\x18\x02 \x01(\v2\x15.app.DeploymentSelectR\x06select\"(\n" +
-	"\rDeploymentRef\x12\x10\n" +
-	"\x02id\x18\x01 \x01(\fH\x00R\x02idB\x05\n" +
+	"\x06select\x18\x02 \x01(\v2\x15.app.DeploymentSelectR\x06select\"0\n" +
+	"\rDeploymentRef\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@H\x00R\x02idB\x05\n" +
 	"\x03key\"\xf5\x01\n" +
 	"\x10DeploymentSelect\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12\x14\n" +
@@ -809,12 +843,13 @@ const file_app_deployment_svc_g_proto_rawDesc = "" +
 	"sourceKind\x12\x1d\n" +
 	"\n" +
 	"release_id\x18\f \x01(\bR\treleaseId\x12!\n" +
-	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\xa1\x01\n" +
+	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\xd0\x01\n" +
 	"\x15DeploymentListRequest\x12/\n" +
 	"\afilters\x18\x01 \x03(\v2\x15.app.DeploymentFilterR\afilters\x12\x19\n" +
 	"\x04size\x18\x02 \x01(\x05B\x05\xaa\x01\x02\b\x02R\x04size\x12\x1b\n" +
 	"\x05after\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x05after\x12\x1f\n" +
-	"\areverse\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x02R\areverse\"Z\n" +
+	"\areverse\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x02R\areverse\x12-\n" +
+	"\x06select\x18\x06 \x01(\v2\x15.app.DeploymentSelectR\x06select\"Z\n" +
 	"\x16DeploymentListResponse\x12%\n" +
 	"\x05items\x18\x01 \x03(\v2\x0f.app.DeploymentR\x05items\x12\x19\n" +
 	"\x04next\x18\x02 \x01(\tB\x05\xaa\x01\x02\b\x02R\x04next\"8\n" +
@@ -838,17 +873,18 @@ var file_app_deployment_svc_g_proto_depIdxs = []int32{
 	1, // 0: app.DeploymentGetRequest.ref:type_name -> app.DeploymentRef
 	2, // 1: app.DeploymentGetRequest.select:type_name -> app.DeploymentSelect
 	5, // 2: app.DeploymentListRequest.filters:type_name -> app.DeploymentFilter
-	6, // 3: app.DeploymentListResponse.items:type_name -> app.Deployment
-	1, // 4: app.DeploymentFilter.ref:type_name -> app.DeploymentRef
-	0, // 5: app.DeploymentService.Get:input_type -> app.DeploymentGetRequest
-	3, // 6: app.DeploymentService.List:input_type -> app.DeploymentListRequest
-	6, // 7: app.DeploymentService.Get:output_type -> app.Deployment
-	4, // 8: app.DeploymentService.List:output_type -> app.DeploymentListResponse
-	7, // [7:9] is the sub-list for method output_type
-	5, // [5:7] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	2, // 3: app.DeploymentListRequest.select:type_name -> app.DeploymentSelect
+	6, // 4: app.DeploymentListResponse.items:type_name -> app.Deployment
+	1, // 5: app.DeploymentFilter.ref:type_name -> app.DeploymentRef
+	0, // 6: app.DeploymentService.Get:input_type -> app.DeploymentGetRequest
+	3, // 7: app.DeploymentService.List:input_type -> app.DeploymentListRequest
+	6, // 8: app.DeploymentService.Get:output_type -> app.Deployment
+	4, // 9: app.DeploymentService.List:output_type -> app.DeploymentListResponse
+	8, // [8:10] is the sub-list for method output_type
+	6, // [6:8] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_app_deployment_svc_g_proto_init() }
