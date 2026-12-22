@@ -9,20 +9,31 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/lesomnus/page/internal/ent/access"
-	"github.com/lesomnus/page/internal/ent/archived"
-	"github.com/lesomnus/page/internal/ent/audit"
-	"github.com/lesomnus/page/internal/ent/deployment"
-	"github.com/lesomnus/page/internal/ent/holder"
-	"github.com/lesomnus/page/internal/ent/outbox"
-	"github.com/lesomnus/page/internal/ent/owed"
-	"github.com/lesomnus/page/internal/ent/rowseal"
-	"github.com/lesomnus/page/internal/ent/site"
-	"github.com/lesomnus/page/internal/ent/tenant"
-	"github.com/lesomnus/page/internal/ent/thing"
 	"github.com/protobuf-orm/ent"
 	"github.com/protobuf-orm/ent/dialect/sql"
 	"github.com/protobuf-orm/ent/dialect/sql/sqlgraph"
+
+	entaccess "github.com/lesomnus/page/internal/ent/access"
+
+	entarchived "github.com/lesomnus/page/internal/ent/archived"
+
+	entaudit "github.com/lesomnus/page/internal/ent/audit"
+
+	entdeployment "github.com/lesomnus/page/internal/ent/deployment"
+
+	entholder "github.com/lesomnus/page/internal/ent/holder"
+
+	entoutbox "github.com/lesomnus/page/internal/ent/outbox"
+
+	entowed "github.com/lesomnus/page/internal/ent/owed"
+
+	entrowseal "github.com/lesomnus/page/internal/ent/rowseal"
+
+	entsite "github.com/lesomnus/page/internal/ent/site"
+
+	enttenant "github.com/lesomnus/page/internal/ent/tenant"
+
+	entthing "github.com/lesomnus/page/internal/ent/thing"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -83,17 +94,17 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			access.Table:     access.ValidColumn,
-			archived.Table:   archived.ValidColumn,
-			audit.Table:      audit.ValidColumn,
-			deployment.Table: deployment.ValidColumn,
-			holder.Table:     holder.ValidColumn,
-			outbox.Table:     outbox.ValidColumn,
-			owed.Table:       owed.ValidColumn,
-			rowseal.Table:    rowseal.ValidColumn,
-			site.Table:       site.ValidColumn,
-			tenant.Table:     tenant.ValidColumn,
-			thing.Table:      thing.ValidColumn,
+			entaccess.Table:     entaccess.ValidColumn,
+			entarchived.Table:   entarchived.ValidColumn,
+			entaudit.Table:      entaudit.ValidColumn,
+			entdeployment.Table: entdeployment.ValidColumn,
+			entholder.Table:     entholder.ValidColumn,
+			entoutbox.Table:     entoutbox.ValidColumn,
+			entowed.Table:       entowed.ValidColumn,
+			entrowseal.Table:    entrowseal.ValidColumn,
+			entsite.Table:       entsite.ValidColumn,
+			enttenant.Table:     enttenant.ValidColumn,
+			entthing.Table:      entthing.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

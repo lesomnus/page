@@ -78,7 +78,7 @@ and this app's schema names `Tenant` — which does not exist until a
 generation has copied payday's entities into `proto/payday/`. So run by hand it
 fails on a tree nothing has generated yet, and there is exactly one moment it
 can run: inside `pd gen`, between those two things. Once `buf.lock` has entries
-in it they are yours, and nothing here moves them.
+in it they are yours, and `pd gen` never moves them; `pd upgrade --payday` does.
 
 ## Upgrading payday
 
@@ -258,6 +258,10 @@ curl -sX POST http://localhost:8080/app.ThingService/List \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' -d '{}'
 ```
 
+This listener uses `server.tls`, including its client certificate policy. An
+empty TLS block serves plaintext, for local use or behind a TLS-terminating
+proxy. Invalid certificates stop startup.
+
 Under TLS it carries **native gRPC** as well — HTTP/2 arrives by ALPN and a
 `grpcurl` reaches it. The two listeners are a decision about the transport gRPC
 brings, not about what is reachable where.
@@ -265,7 +269,7 @@ brings, not about what is reachable where.
 Whatever else this app serves over HTTP goes on the same mux, in `serve.go`:
 
 ```go
-h, err := web.New(c.Server.Http, g)
+h, err := web.New(c.Server, g)
 h.Handle("GET /session", sessions.Serve(login))
 h.Handle("POST /session", sessions.Serve(login))
 h.Handle("DELETE /session", sessions.Serve(login))

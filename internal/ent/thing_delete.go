@@ -6,10 +6,11 @@ import (
 	"context"
 
 	"github.com/lesomnus/page/internal/ent/predicate"
-	"github.com/lesomnus/page/internal/ent/thing"
 	"github.com/protobuf-orm/ent/dialect/sql"
 	"github.com/protobuf-orm/ent/dialect/sql/sqlgraph"
 	"github.com/protobuf-orm/ent/schema/field"
+
+	entthing "github.com/lesomnus/page/internal/ent/thing"
 )
 
 // ThingDelete is the builder for deleting a Thing entity.
@@ -40,7 +41,7 @@ func (_d *ThingDelete) ExecX(ctx context.Context) int {
 }
 
 func (_d *ThingDelete) sqlExec(ctx context.Context) (int, error) {
-	_spec := sqlgraph.NewDeleteSpec(thing.Table, sqlgraph.NewFieldSpec(thing.FieldId, field.TypeUuid))
+	_spec := sqlgraph.NewDeleteSpec(entthing.Table, sqlgraph.NewFieldSpec(entthing.FieldId, field.TypeUuid))
 	if ps := _d.mutation.Predicates(); len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
 			for i := range ps {
@@ -74,7 +75,7 @@ func (_d *ThingDeleteOne) Exec(ctx context.Context) error {
 	case err != nil:
 		return err
 	case n == 0:
-		return &NotFoundError{thing.Label}
+		return &NotFoundError{entthing.Label}
 	default:
 		return nil
 	}

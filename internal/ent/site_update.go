@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	"github.com/lesomnus/page/internal/ent/predicate"
-	"github.com/lesomnus/page/internal/ent/site"
+	entsite "github.com/lesomnus/page/internal/ent/site"
 	"github.com/protobuf-orm/ent/dialect/sql"
 	"github.com/protobuf-orm/ent/dialect/sql/sqlgraph"
 	"github.com/protobuf-orm/ent/schema/field"
@@ -137,7 +137,7 @@ func (_u *SiteUpdate) Modify(modifiers ...func(u *sql.UpdateBuilder)) *SiteUpdat
 }
 
 func (_u *SiteUpdate) sqlSave(ctx context.Context) (_node int, err error) {
-	_spec := sqlgraph.NewUpdateSpec(site.Table, site.Columns, sqlgraph.NewFieldSpec(site.FieldId, field.TypeUuid))
+	_spec := sqlgraph.NewUpdateSpec(entsite.Table, entsite.Columns, sqlgraph.NewFieldSpec(entsite.FieldId, field.TypeUuid))
 	if ps := _u.mutation.Predicates(); len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
 			for i := range ps {
@@ -146,42 +146,42 @@ func (_u *SiteUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 	}
 	if value, ok := _u.mutation.Alias(); ok {
-		_spec.SetField(site.FieldAlias, field.TypeString, value)
+		_spec.SetField(entsite.FieldAlias, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldAlias); ok {
-		_spec.SetField(site.FieldAlias, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldAlias); ok {
+		_spec.SetField(entsite.FieldAlias, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SourceId(); ok {
-		_spec.SetField(site.FieldSourceId, field.TypeString, value)
+		_spec.SetField(entsite.FieldSourceId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldSourceId); ok {
-		_spec.SetField(site.FieldSourceId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldSourceId); ok {
+		_spec.SetField(entsite.FieldSourceId, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.RepositoryId(); ok {
-		_spec.SetField(site.FieldRepositoryId, field.TypeString, value)
+		_spec.SetField(entsite.FieldRepositoryId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldRepositoryId); ok {
-		_spec.SetField(site.FieldRepositoryId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldRepositoryId); ok {
+		_spec.SetField(entsite.FieldRepositoryId, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.Repository(); ok {
-		_spec.SetField(site.FieldRepository, field.TypeString, value)
+		_spec.SetField(entsite.FieldRepository, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldRepository); ok {
-		_spec.SetField(site.FieldRepository, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldRepository); ok {
+		_spec.SetField(entsite.FieldRepository, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.ProductionRelease(); ok {
-		_spec.SetField(site.FieldProductionRelease, field.TypeString, value)
+		_spec.SetField(entsite.FieldProductionRelease, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldProductionRelease); ok {
-		_spec.SetField(site.FieldProductionRelease, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldProductionRelease); ok {
+		_spec.SetField(entsite.FieldProductionRelease, field.TypeString, e)
 	}
 	if _u.mutation.DateCreatedCleared() {
-		_spec.ClearField(site.FieldDateCreated, field.TypeTime)
+		_spec.ClearField(entsite.FieldDateCreated, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
-			err = &NotFoundError{site.Label}
+			err = &NotFoundError{entsite.Label}
 		} else if sqlgraph.IsConstraintError(err) {
 			err = &ConstraintError{msg: err.Error(), wrap: err}
 		}
@@ -322,7 +322,7 @@ func (_u *SiteUpdateOne) Modify(modifiers ...func(u *sql.UpdateBuilder)) *SiteUp
 }
 
 func (_u *SiteUpdateOne) sqlSave(ctx context.Context) (_node *Site, err error) {
-	_spec := sqlgraph.NewUpdateSpec(site.Table, site.Columns, sqlgraph.NewFieldSpec(site.FieldId, field.TypeUuid))
+	_spec := sqlgraph.NewUpdateSpec(entsite.Table, entsite.Columns, sqlgraph.NewFieldSpec(entsite.FieldId, field.TypeUuid))
 	id, ok := _u.mutation.Id()
 	if !ok {
 		return nil, &ValidationError{Name: "id", err: errors.New(`ent: missing "Site.id" for update`)}
@@ -330,12 +330,12 @@ func (_u *SiteUpdateOne) sqlSave(ctx context.Context) (_node *Site, err error) {
 	_spec.Node.Id.Value = id
 	if fields := _u.fields; len(fields) > 0 {
 		_spec.Node.Columns = make([]string, 0, len(fields))
-		_spec.Node.Columns = append(_spec.Node.Columns, site.FieldId)
+		_spec.Node.Columns = append(_spec.Node.Columns, entsite.FieldId)
 		for _, f := range fields {
-			if !site.ValidColumn(f) {
+			if !entsite.ValidColumn(f) {
 				return nil, &ValidationError{Name: f, err: fmt.Errorf("ent: invalid field %q for query", f)}
 			}
-			if f != site.FieldId {
+			if f != entsite.FieldId {
 				_spec.Node.Columns = append(_spec.Node.Columns, f)
 			}
 		}
@@ -348,37 +348,37 @@ func (_u *SiteUpdateOne) sqlSave(ctx context.Context) (_node *Site, err error) {
 		}
 	}
 	if value, ok := _u.mutation.Alias(); ok {
-		_spec.SetField(site.FieldAlias, field.TypeString, value)
+		_spec.SetField(entsite.FieldAlias, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldAlias); ok {
-		_spec.SetField(site.FieldAlias, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldAlias); ok {
+		_spec.SetField(entsite.FieldAlias, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.SourceId(); ok {
-		_spec.SetField(site.FieldSourceId, field.TypeString, value)
+		_spec.SetField(entsite.FieldSourceId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldSourceId); ok {
-		_spec.SetField(site.FieldSourceId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldSourceId); ok {
+		_spec.SetField(entsite.FieldSourceId, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.RepositoryId(); ok {
-		_spec.SetField(site.FieldRepositoryId, field.TypeString, value)
+		_spec.SetField(entsite.FieldRepositoryId, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldRepositoryId); ok {
-		_spec.SetField(site.FieldRepositoryId, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldRepositoryId); ok {
+		_spec.SetField(entsite.FieldRepositoryId, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.Repository(); ok {
-		_spec.SetField(site.FieldRepository, field.TypeString, value)
+		_spec.SetField(entsite.FieldRepository, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldRepository); ok {
-		_spec.SetField(site.FieldRepository, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldRepository); ok {
+		_spec.SetField(entsite.FieldRepository, field.TypeString, e)
 	}
 	if value, ok := _u.mutation.ProductionRelease(); ok {
-		_spec.SetField(site.FieldProductionRelease, field.TypeString, value)
+		_spec.SetField(entsite.FieldProductionRelease, field.TypeString, value)
 	}
-	if e, ok := _u.mutation.FieldExpr(site.FieldProductionRelease); ok {
-		_spec.SetField(site.FieldProductionRelease, field.TypeString, e)
+	if e, ok := _u.mutation.FieldExpr(entsite.FieldProductionRelease); ok {
+		_spec.SetField(entsite.FieldProductionRelease, field.TypeString, e)
 	}
 	if _u.mutation.DateCreatedCleared() {
-		_spec.ClearField(site.FieldDateCreated, field.TypeTime)
+		_spec.ClearField(entsite.FieldDateCreated, field.TypeTime)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &Site{config: _u.config}
@@ -386,7 +386,7 @@ func (_u *SiteUpdateOne) sqlSave(ctx context.Context) (_node *Site, err error) {
 	_spec.ScanValues = _node.scanValues
 	if err = sqlgraph.UpdateNode(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
-			err = &NotFoundError{site.Label}
+			err = &NotFoundError{entsite.Label}
 		} else if sqlgraph.IsConstraintError(err) {
 			err = &ConstraintError{msg: err.Error(), wrap: err}
 		}

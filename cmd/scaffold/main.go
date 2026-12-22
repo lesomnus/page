@@ -12,13 +12,18 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/lesomnus/page/cli"
 	"github.com/lesomnus/page/cmd"
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// Both of the signals a process is asked to stop with. Ctrl-C is the first;
+	// `docker stop` and every orchestrator send the second, and Go ends a
+	// process that does not take it on the spot, with status 143: nothing in
+	// `Serve` about stopping is run where an app is deployed.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var c cmd.Config

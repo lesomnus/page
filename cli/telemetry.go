@@ -2,6 +2,9 @@ package cli
 
 import (
 	"context"
+	"time"
+
+	"github.com/lesomnus/otx"
 
 	"github.com/lesomnus/payday/config"
 
@@ -57,5 +60,26 @@ func Telemetry(ctx context.Context, c *cmd.Config) (context.Context, func(), err
 	// Shutdown and not ForceFlush: shutting the providers down is what flushes
 	// the last batch, and a process that exits without it loses whatever that
 	// batch held.
-	return ctx, func() { o.Shutdown(ctx) }, nil
+	return ctx, func() { stopTelemetry(ctx, o) }, nil
+}
+
+// TelemetryGrace is how long what was logged, traced and measured last may take
+// to be sent once everything else has stopped. A second, because it comes after
+// `cmd.ShutdownLimit` and `cmd.CloseGrace`, and `docker stop` waits ten for all
+// of it: a collector that does not answer costs the last batch, and not the exit.
+//
+// That is with the exporter's queue, which is the default. With it turned off
+// there is no last batch: each line waits on the collector as it is written, for
+// the exporter's `timeout`, and nothing here bounds that.
+const TelemetryGrace = time.Second
+
+// stopTelemetry sends what `o` still holds and shuts it down.
+//
+// Not with `ctx` as it is: a process that is told to stop is told by that
+// context ending, so by now it is done, and an exporter handed a context that is
+// done gives up what it was holding -- which is everything said about the stop.
+func stopTelemetry(ctx context.Context, o *otx.Otx) {
+	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), TelemetryGrace)
+	defer cancel()
+	o.Shutdown(last)
 }

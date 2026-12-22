@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/lesomnus/page/internal/ent/deployment"
+	entdeployment "github.com/lesomnus/page/internal/ent/deployment"
 	"github.com/protobuf-orm/ent/dialect/sql"
 	"github.com/protobuf-orm/ent/dialect/sql/sqlgraph"
 	"github.com/protobuf-orm/ent/schema/field"
@@ -167,11 +167,11 @@ func (_c *DeploymentCreate) sqlSave(ctx context.Context) (*Deployment, error) {
 func (_c *DeploymentCreate) createSpec() (*Deployment, *sqlgraph.CreateSpec) {
 	var (
 		_node = &Deployment{config: _c.config}
-		_spec = sqlgraph.NewCreateSpec(deployment.Table, sqlgraph.NewFieldSpec(deployment.FieldId, field.TypeUuid))
+		_spec = sqlgraph.NewCreateSpec(entdeployment.Table, sqlgraph.NewFieldSpec(entdeployment.FieldId, field.TypeUuid))
 	)
 	if _c.stored != nil {
 		_stored := &Deployment{config: _c.config}
-		_spec.Returning = deployment.Columns
+		_spec.Returning = entdeployment.Columns
 		_spec.ScanValues = _stored.scanValues
 		_spec.Assign = func(columns []string, values []any) error {
 			if err := _stored.assignValues(columns, values); err != nil {
@@ -186,31 +186,31 @@ func (_c *DeploymentCreate) createSpec() (*Deployment, *sqlgraph.CreateSpec) {
 		_spec.Id.Value = &id
 	}
 	if value, ok := _c.mutation.Alias(); ok {
-		_spec.SetField(deployment.FieldAlias, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldAlias, field.TypeString, value)
 		_node.Alias = value
 	}
 	if value, ok := _c.mutation.SourceId(); ok {
-		_spec.SetField(deployment.FieldSourceId, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSourceId, field.TypeString, value)
 		_node.SourceId = value
 	}
 	if value, ok := _c.mutation.SiteAlias(); ok {
-		_spec.SetField(deployment.FieldSiteAlias, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSiteAlias, field.TypeString, value)
 		_node.SiteAlias = value
 	}
 	if value, ok := _c.mutation.Revision(); ok {
-		_spec.SetField(deployment.FieldRevision, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldRevision, field.TypeString, value)
 		_node.Revision = value
 	}
 	if value, ok := _c.mutation.SourceKind(); ok {
-		_spec.SetField(deployment.FieldSourceKind, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldSourceKind, field.TypeString, value)
 		_node.SourceKind = value
 	}
 	if value, ok := _c.mutation.ReleaseId(); ok {
-		_spec.SetField(deployment.FieldReleaseId, field.TypeString, value)
+		_spec.SetField(entdeployment.FieldReleaseId, field.TypeString, value)
 		_node.ReleaseId = value
 	}
 	if value, ok := _c.mutation.DateCreated(); ok {
-		_spec.SetField(deployment.FieldDateCreated, field.TypeTime, value)
+		_spec.SetField(entdeployment.FieldDateCreated, field.TypeTime, value)
 		_node.DateCreated = value
 	}
 	return _node, _spec

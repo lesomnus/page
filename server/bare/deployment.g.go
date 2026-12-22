@@ -7,11 +7,14 @@ import (
 	context "context"
 	page "github.com/lesomnus/page"
 	ent "github.com/lesomnus/page/internal/ent"
-	deployment "github.com/lesomnus/page/internal/ent/deployment"
 	predicate "github.com/lesomnus/page/internal/ent/predicate"
 	entuuid "github.com/protobuf-orm/protoc-gen-orm-ent/runtime/entuuid"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
+)
+
+import (
+	entDeployment "github.com/lesomnus/page/internal/ent/deployment"
 )
 
 type DeploymentServiceServer struct {
@@ -24,11 +27,14 @@ type DeploymentServiceServer struct {
 //
 // It takes the options of [Server] so that what is built here can be told
 // where to report its writes and what it may see. Built without them, it
-// reports nowhere and sees everything.
+// reports nowhere and sees everything. An invalid option panics; use NewServer
+// to handle configuration errors before constructing individual services.
 func NewDeploymentServiceServer(db *ent.Client, opts ...Option) page.DeploymentServiceServer {
 	s := Server{Store: Store{Db: db}}
 	for _, opt := range opts {
-		opt(&s)
+		if err := opt(&s); err != nil {
+			panic(err)
+		}
 	}
 	return DeploymentServiceServer{Store: s.Store}
 }
@@ -60,7 +66,7 @@ func DeploymentNarrow(ctx context.Context, scope Scope, p predicate.Deployment) 
 	case 1:
 		return ps[0], nil
 	default:
-		return deployment.And(ps...), nil
+		return entDeployment.And(ps...), nil
 	}
 }
 
@@ -70,17 +76,15 @@ func (s DeploymentServiceServer) narrow(ctx context.Context, p predicate.Deploym
 }
 
 func (s DeploymentServiceServer) Get(ctx context.Context, req *page.DeploymentGetRequest) (*page.Deployment, error) {
-	p, err := DeploymentPick(req.GetRef())
-	if err != nil {
-		return nil, err
-	}
-	p, err = s.narrow(ctx, p)
+	p, err := DeploymentPickWithin(ctx, s.Scope, req.GetRef())
 	if err != nil {
 		return nil, err
 	}
 
 	q := s.Db.Deployment.Query().Where(p)
-	DeploymentSelectInit(q, req.GetSelect())
+	if err := DeploymentSelectInit(ctx, s.Scope, q, req.GetSelect()); err != nil {
+		return nil, err
+	}
 
 	v, err := q.Only(ctx)
 	if err != nil {
@@ -93,54 +97,62 @@ func (s DeploymentServiceServer) Get(ctx context.Context, req *page.DeploymentGe
 }
 
 func selectDeploymentKey(q *ent.DeploymentQuery) {
-	q.Select(deployment.FieldId)
+	q.Select(entDeployment.FieldId)
 }
 
 func DeploymentSelectedFields(m *page.DeploymentSelect) []string {
 	if m.GetAll() {
-		return deployment.Columns
+		return entDeployment.Columns
 	}
 
-	vs := make([]string, 0, len(deployment.Columns))
+	vs := make([]string, 0, len(entDeployment.Columns))
 	{
-		vs = append(vs, deployment.FieldId)
+		vs = append(vs, entDeployment.FieldId)
 	}
 	if m.GetAlias() {
-		vs = append(vs, deployment.FieldAlias)
+		vs = append(vs, entDeployment.FieldAlias)
 	}
 	if m.GetSourceId() {
-		vs = append(vs, deployment.FieldSourceId)
+		vs = append(vs, entDeployment.FieldSourceId)
 	}
 	if m.GetSiteAlias() {
-		vs = append(vs, deployment.FieldSiteAlias)
+		vs = append(vs, entDeployment.FieldSiteAlias)
 	}
 	if m.GetRevision() {
-		vs = append(vs, deployment.FieldRevision)
+		vs = append(vs, entDeployment.FieldRevision)
 	}
 	if m.GetSourceKind() {
-		vs = append(vs, deployment.FieldSourceKind)
+		vs = append(vs, entDeployment.FieldSourceKind)
 	}
 	if m.GetReleaseId() {
-		vs = append(vs, deployment.FieldReleaseId)
+		vs = append(vs, entDeployment.FieldReleaseId)
 	}
 	if m.GetDateCreated() {
-		vs = append(vs, deployment.FieldDateCreated)
+		vs = append(vs, entDeployment.FieldDateCreated)
 	}
 
 	return vs
 }
 
-func DeploymentSelect(q *ent.DeploymentQuery, m *page.DeploymentSelect) {
+// DeploymentSelect loads what `m` asks for, each edge through the Narrow
+// of the entity it reaches: an edge whose target `scope` keeps from this
+// caller is answered as its reference alone, as an edge nobody asked for
+// is. A nil scope narrows by nothing but whether the row is still there.
+func DeploymentSelect(ctx context.Context, scope Scope, q *ent.DeploymentQuery, m *page.DeploymentSelect) error {
 	if !m.GetAll() {
 		fields := DeploymentSelectedFields(m)
 		q.Select(fields...)
 	}
+	return nil
 }
 
-func DeploymentSelectInit(q *ent.DeploymentQuery, m *page.DeploymentSelect) {
+// DeploymentSelectInit is [DeploymentSelect] for a select that may be
+// nil, which loads the keys of a list edge and nothing else.
+func DeploymentSelectInit(ctx context.Context, scope Scope, q *ent.DeploymentQuery, m *page.DeploymentSelect) error {
 	if m != nil {
-		DeploymentSelect(q, m)
+		return DeploymentSelect(ctx, scope, q, m)
 	}
+	return nil
 }
 
 func DeploymentPick(req *page.DeploymentRef) (predicate.Deployment, error) {
@@ -149,11 +161,23 @@ func DeploymentPick(req *page.DeploymentRef) (predicate.Deployment, error) {
 		if v, err := entuuid.FromBytes(req.GetId()); err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "id: %s", err)
 		} else {
-			return deployment.IdEQ(v), nil
+			return entDeployment.IdEQ(v), nil
 		}
 	case page.DeploymentRef_Key_not_set_case:
 		return nil, status.Errorf(codes.InvalidArgument, "key not set: Deployment")
 	default:
 		return nil, status.Errorf(codes.Unimplemented, "unknown type of key: %s", req.WhichKey())
 	}
+}
+
+// DeploymentPickWithin answers with the predicate `req` selects on, narrowed
+// by `scope` as a read of a Deployment is, and with every row `req` names
+// it through narrowed by `scope` as a read of that row's entity is. A name
+// through a row `scope` keeps from the caller selects no row.
+func DeploymentPickWithin(ctx context.Context, scope Scope, req *page.DeploymentRef) (predicate.Deployment, error) {
+	p, err := DeploymentPick(req)
+	if err != nil {
+		return nil, err
+	}
+	return DeploymentNarrow(ctx, scope, p)
 }

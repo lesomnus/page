@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/lesomnus/page/internal/ent/site"
+	entsite "github.com/lesomnus/page/internal/ent/site"
 	"github.com/protobuf-orm/ent/dialect/sql"
 	"github.com/protobuf-orm/ent/dialect/sql/sqlgraph"
 	"github.com/protobuf-orm/ent/schema/field"
@@ -158,11 +158,11 @@ func (_c *SiteCreate) sqlSave(ctx context.Context) (*Site, error) {
 func (_c *SiteCreate) createSpec() (*Site, *sqlgraph.CreateSpec) {
 	var (
 		_node = &Site{config: _c.config}
-		_spec = sqlgraph.NewCreateSpec(site.Table, sqlgraph.NewFieldSpec(site.FieldId, field.TypeUuid))
+		_spec = sqlgraph.NewCreateSpec(entsite.Table, sqlgraph.NewFieldSpec(entsite.FieldId, field.TypeUuid))
 	)
 	if _c.stored != nil {
 		_stored := &Site{config: _c.config}
-		_spec.Returning = site.Columns
+		_spec.Returning = entsite.Columns
 		_spec.ScanValues = _stored.scanValues
 		_spec.Assign = func(columns []string, values []any) error {
 			if err := _stored.assignValues(columns, values); err != nil {
@@ -177,27 +177,27 @@ func (_c *SiteCreate) createSpec() (*Site, *sqlgraph.CreateSpec) {
 		_spec.Id.Value = &id
 	}
 	if value, ok := _c.mutation.Alias(); ok {
-		_spec.SetField(site.FieldAlias, field.TypeString, value)
+		_spec.SetField(entsite.FieldAlias, field.TypeString, value)
 		_node.Alias = value
 	}
 	if value, ok := _c.mutation.SourceId(); ok {
-		_spec.SetField(site.FieldSourceId, field.TypeString, value)
+		_spec.SetField(entsite.FieldSourceId, field.TypeString, value)
 		_node.SourceId = value
 	}
 	if value, ok := _c.mutation.RepositoryId(); ok {
-		_spec.SetField(site.FieldRepositoryId, field.TypeString, value)
+		_spec.SetField(entsite.FieldRepositoryId, field.TypeString, value)
 		_node.RepositoryId = value
 	}
 	if value, ok := _c.mutation.Repository(); ok {
-		_spec.SetField(site.FieldRepository, field.TypeString, value)
+		_spec.SetField(entsite.FieldRepository, field.TypeString, value)
 		_node.Repository = value
 	}
 	if value, ok := _c.mutation.ProductionRelease(); ok {
-		_spec.SetField(site.FieldProductionRelease, field.TypeString, value)
+		_spec.SetField(entsite.FieldProductionRelease, field.TypeString, value)
 		_node.ProductionRelease = value
 	}
 	if value, ok := _c.mutation.DateCreated(); ok {
-		_spec.SetField(site.FieldDateCreated, field.TypeTime, value)
+		_spec.SetField(entsite.FieldDateCreated, field.TypeTime, value)
 		_node.DateCreated = value
 	}
 	return _node, _spec

@@ -8,10 +8,13 @@ import (
 	page "github.com/lesomnus/page"
 	ent "github.com/lesomnus/page/internal/ent"
 	predicate "github.com/lesomnus/page/internal/ent/predicate"
-	site "github.com/lesomnus/page/internal/ent/site"
 	entuuid "github.com/protobuf-orm/protoc-gen-orm-ent/runtime/entuuid"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
+)
+
+import (
+	entSite "github.com/lesomnus/page/internal/ent/site"
 )
 
 type SiteServiceServer struct {
@@ -24,11 +27,14 @@ type SiteServiceServer struct {
 //
 // It takes the options of [Server] so that what is built here can be told
 // where to report its writes and what it may see. Built without them, it
-// reports nowhere and sees everything.
+// reports nowhere and sees everything. An invalid option panics; use NewServer
+// to handle configuration errors before constructing individual services.
 func NewSiteServiceServer(db *ent.Client, opts ...Option) page.SiteServiceServer {
 	s := Server{Store: Store{Db: db}}
 	for _, opt := range opts {
-		opt(&s)
+		if err := opt(&s); err != nil {
+			panic(err)
+		}
 	}
 	return SiteServiceServer{Store: s.Store}
 }
@@ -60,7 +66,7 @@ func SiteNarrow(ctx context.Context, scope Scope, p predicate.Site) (predicate.S
 	case 1:
 		return ps[0], nil
 	default:
-		return site.And(ps...), nil
+		return entSite.And(ps...), nil
 	}
 }
 
@@ -70,17 +76,15 @@ func (s SiteServiceServer) narrow(ctx context.Context, p predicate.Site) (predic
 }
 
 func (s SiteServiceServer) Get(ctx context.Context, req *page.SiteGetRequest) (*page.Site, error) {
-	p, err := SitePick(req.GetRef())
-	if err != nil {
-		return nil, err
-	}
-	p, err = s.narrow(ctx, p)
+	p, err := SitePickWithin(ctx, s.Scope, req.GetRef())
 	if err != nil {
 		return nil, err
 	}
 
 	q := s.Db.Site.Query().Where(p)
-	SiteSelectInit(q, req.GetSelect())
+	if err := SiteSelectInit(ctx, s.Scope, q, req.GetSelect()); err != nil {
+		return nil, err
+	}
 
 	v, err := q.Only(ctx)
 	if err != nil {
@@ -93,51 +97,59 @@ func (s SiteServiceServer) Get(ctx context.Context, req *page.SiteGetRequest) (*
 }
 
 func selectSiteKey(q *ent.SiteQuery) {
-	q.Select(site.FieldId)
+	q.Select(entSite.FieldId)
 }
 
 func SiteSelectedFields(m *page.SiteSelect) []string {
 	if m.GetAll() {
-		return site.Columns
+		return entSite.Columns
 	}
 
-	vs := make([]string, 0, len(site.Columns))
+	vs := make([]string, 0, len(entSite.Columns))
 	{
-		vs = append(vs, site.FieldId)
+		vs = append(vs, entSite.FieldId)
 	}
 	if m.GetAlias() {
-		vs = append(vs, site.FieldAlias)
+		vs = append(vs, entSite.FieldAlias)
 	}
 	if m.GetSourceId() {
-		vs = append(vs, site.FieldSourceId)
+		vs = append(vs, entSite.FieldSourceId)
 	}
 	if m.GetRepositoryId() {
-		vs = append(vs, site.FieldRepositoryId)
+		vs = append(vs, entSite.FieldRepositoryId)
 	}
 	if m.GetRepository() {
-		vs = append(vs, site.FieldRepository)
+		vs = append(vs, entSite.FieldRepository)
 	}
 	if m.GetProductionRelease() {
-		vs = append(vs, site.FieldProductionRelease)
+		vs = append(vs, entSite.FieldProductionRelease)
 	}
 	if m.GetDateCreated() {
-		vs = append(vs, site.FieldDateCreated)
+		vs = append(vs, entSite.FieldDateCreated)
 	}
 
 	return vs
 }
 
-func SiteSelect(q *ent.SiteQuery, m *page.SiteSelect) {
+// SiteSelect loads what `m` asks for, each edge through the Narrow
+// of the entity it reaches: an edge whose target `scope` keeps from this
+// caller is answered as its reference alone, as an edge nobody asked for
+// is. A nil scope narrows by nothing but whether the row is still there.
+func SiteSelect(ctx context.Context, scope Scope, q *ent.SiteQuery, m *page.SiteSelect) error {
 	if !m.GetAll() {
 		fields := SiteSelectedFields(m)
 		q.Select(fields...)
 	}
+	return nil
 }
 
-func SiteSelectInit(q *ent.SiteQuery, m *page.SiteSelect) {
+// SiteSelectInit is [SiteSelect] for a select that may be
+// nil, which loads the keys of a list edge and nothing else.
+func SiteSelectInit(ctx context.Context, scope Scope, q *ent.SiteQuery, m *page.SiteSelect) error {
 	if m != nil {
-		SiteSelect(q, m)
+		return SiteSelect(ctx, scope, q, m)
 	}
+	return nil
 }
 
 func SitePick(req *page.SiteRef) (predicate.Site, error) {
@@ -146,11 +158,23 @@ func SitePick(req *page.SiteRef) (predicate.Site, error) {
 		if v, err := entuuid.FromBytes(req.GetId()); err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "id: %s", err)
 		} else {
-			return site.IdEQ(v), nil
+			return entSite.IdEQ(v), nil
 		}
 	case page.SiteRef_Key_not_set_case:
 		return nil, status.Errorf(codes.InvalidArgument, "key not set: Site")
 	default:
 		return nil, status.Errorf(codes.Unimplemented, "unknown type of key: %s", req.WhichKey())
 	}
+}
+
+// SitePickWithin answers with the predicate `req` selects on, narrowed
+// by `scope` as a read of a Site is, and with every row `req` names
+// it through narrowed by `scope` as a read of that row's entity is. A name
+// through a row `scope` keeps from the caller selects no row.
+func SitePickWithin(ctx context.Context, scope Scope, req *page.SiteRef) (predicate.Site, error) {
+	p, err := SitePick(req)
+	if err != nil {
+		return nil, err
+	}
+	return SiteNarrow(ctx, scope, p)
 }

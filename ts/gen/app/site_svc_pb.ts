@@ -6,13 +6,14 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Site, SiteSchema } from "./site_pb.js";
 import { file_app_site } from "./site_pb.js";
+import { file_orm } from "../orm_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file app/site_svc.g.proto.
  */
 export const file_app_site_svc_g: GenFile = /*@__PURE__*/
-  fileDesc("ChRhcHAvc2l0ZV9zdmMuZy5wcm90bxIDYXBwIkwKDlNpdGVHZXRSZXF1ZXN0EhkKA3JlZhgBIAEoCzIMLmFwcC5TaXRlUmVmEh8KBnNlbGVjdBgCIAEoCzIPLmFwcC5TaXRlU2VsZWN0Ih4KB1NpdGVSZWYSDAoCaWQYASABKAxIAEIFCgNrZXkimAEKClNpdGVTZWxlY3QSCwoDYWxsGAEgASgIEg0KBWFsaWFzGAQgASgIEhEKCXNvdXJjZV9pZBgIIAEoCBIVCg1yZXBvc2l0b3J5X2lkGAkgASgIEhIKCnJlcG9zaXRvcnkYCiABKAgSGgoScHJvZHVjdGlvbl9yZWxlYXNlGAsgASgIEhQKDGRhdGVfY3JlYXRlZBgPIAEoCCJ2Cg9TaXRlTGlzdFJlcXVlc3QSIAoHZmlsdGVycxgBIAMoCzIPLmFwcC5TaXRlRmlsdGVyEhMKBHNpemUYAiABKAVCBaoBAggCEhQKBWFmdGVyGAMgASgJQgWqAQIIAhIWCgdyZXZlcnNlGAQgASgIQgWqAQIIAiJBChBTaXRlTGlzdFJlc3BvbnNlEhgKBWl0ZW1zGAEgAygLMgkuYXBwLlNpdGUSEwoEbmV4dBgCIAEoCUIFqgECCAIiJwoKU2l0ZUZpbHRlchIZCgNyZWYYASABKAsyDC5hcHAuU2l0ZVJlZjJpCgtTaXRlU2VydmljZRIlCgNHZXQSEy5hcHAuU2l0ZUdldFJlcXVlc3QaCS5hcHAuU2l0ZRIzCgRMaXN0EhQuYXBwLlNpdGVMaXN0UmVxdWVzdBoVLmFwcC5TaXRlTGlzdFJlc3BvbnNlQhpaGGdpdGh1Yi5jb20vbGVzb21udXMvcGFnZWIIZWRpdGlvbnNw6Ac", [file_app_site]);
+  fileDesc("ChRhcHAvc2l0ZV9zdmMuZy5wcm90bxIDYXBwIkwKDlNpdGVHZXRSZXF1ZXN0EhkKA3JlZhgBIAEoCzIMLmFwcC5TaXRlUmVmEh8KBnNlbGVjdBgCIAEoCzIPLmFwcC5TaXRlU2VsZWN0IiYKB1NpdGVSZWYSFAoCaWQYASABKAxCBuqCFgIQQEgAQgUKA2tleSKYAQoKU2l0ZVNlbGVjdBILCgNhbGwYASABKAgSDQoFYWxpYXMYBCABKAgSEQoJc291cmNlX2lkGAggASgIEhUKDXJlcG9zaXRvcnlfaWQYCSABKAgSEgoKcmVwb3NpdG9yeRgKIAEoCBIaChJwcm9kdWN0aW9uX3JlbGVhc2UYCyABKAgSFAoMZGF0ZV9jcmVhdGVkGA8gASgIIpcBCg9TaXRlTGlzdFJlcXVlc3QSIAoHZmlsdGVycxgBIAMoCzIPLmFwcC5TaXRlRmlsdGVyEhMKBHNpemUYAiABKAVCBaoBAggCEhQKBWFmdGVyGAMgASgJQgWqAQIIAhIWCgdyZXZlcnNlGAQgASgIQgWqAQIIAhIfCgZzZWxlY3QYBiABKAsyDy5hcHAuU2l0ZVNlbGVjdCJBChBTaXRlTGlzdFJlc3BvbnNlEhgKBWl0ZW1zGAEgAygLMgkuYXBwLlNpdGUSEwoEbmV4dBgCIAEoCUIFqgECCAIiJwoKU2l0ZUZpbHRlchIZCgNyZWYYASABKAsyDC5hcHAuU2l0ZVJlZjJpCgtTaXRlU2VydmljZRIlCgNHZXQSEy5hcHAuU2l0ZUdldFJlcXVlc3QaCS5hcHAuU2l0ZRIzCgRMaXN0EhQuYXBwLlNpdGVMaXN0UmVxdWVzdBoVLmFwcC5TaXRlTGlzdFJlc3BvbnNlQhpaGGdpdGh1Yi5jb20vbGVzb21udXMvcGFnZWIIZWRpdGlvbnNw6Ac", [file_app_site, file_orm]);
 
 /**
  * @generated from message app.SiteGetRequest
@@ -146,6 +147,20 @@ export type SiteListRequest = Message<"app.SiteListRequest"> & {
    * @generated from field: bool reverse = 4 [features.field_presence = IMPLICIT];
    */
   reverse: boolean;
+
+  /**
+   * Which fields of each row to answer with, and which edges filled and how
+   * deep, as a Get's select says it. Unset is what a list answers without
+   * one. Each row is read as a Get of it with this select would read it, each
+   * edge through what the caller may see of its entity; a list costs one
+   * read for the rows and one for each edge selected, at any depth, however
+   * many rows the page holds.
+   *
+   * Field 6 in every entity: 5 is the order's, declared or not.
+   *
+   * @generated from field: app.SiteSelect select = 6;
+   */
+  select?: SiteSelect | undefined;
 };
 
 /**

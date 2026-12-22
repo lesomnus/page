@@ -8,7 +8,7 @@ import (
 	"math"
 	"uuid"
 
-	"github.com/lesomnus/page/internal/ent/deployment"
+	entdeployment "github.com/lesomnus/page/internal/ent/deployment"
 	"github.com/lesomnus/page/internal/ent/predicate"
 	"github.com/protobuf-orm/ent"
 	"github.com/protobuf-orm/ent/dialect/sql"
@@ -20,7 +20,7 @@ import (
 type DeploymentQuery struct {
 	config
 	ctx        *QueryContext
-	order      []deployment.OrderOption
+	order      []entdeployment.OrderOption
 	inters     []Interceptor
 	predicates []predicate.Deployment
 	modifiers  []func(*sql.Selector)
@@ -55,7 +55,7 @@ func (_q *DeploymentQuery) Unique(unique bool) *DeploymentQuery {
 }
 
 // Order specifies how the records should be ordered.
-func (_q *DeploymentQuery) Order(o ...deployment.OrderOption) *DeploymentQuery {
+func (_q *DeploymentQuery) Order(o ...entdeployment.OrderOption) *DeploymentQuery {
 	_q.order = append(_q.order, o...)
 	return _q
 }
@@ -68,7 +68,7 @@ func (_q *DeploymentQuery) First(ctx context.Context) (*Deployment, error) {
 		return nil, err
 	}
 	if len(nodes) == 0 {
-		return nil, &NotFoundError{deployment.Label}
+		return nil, &NotFoundError{entdeployment.Label}
 	}
 	return nodes[0], nil
 }
@@ -90,7 +90,7 @@ func (_q *DeploymentQuery) FirstId(ctx context.Context) (id uuid.UUID, err error
 		return
 	}
 	if len(ids) == 0 {
-		err = &NotFoundError{deployment.Label}
+		err = &NotFoundError{entdeployment.Label}
 		return
 	}
 	return ids[0], nil
@@ -117,9 +117,9 @@ func (_q *DeploymentQuery) Only(ctx context.Context) (*Deployment, error) {
 	case 1:
 		return nodes[0], nil
 	case 0:
-		return nil, &NotFoundError{deployment.Label}
+		return nil, &NotFoundError{entdeployment.Label}
 	default:
-		return nil, &NotSingularError{deployment.Label}
+		return nil, &NotSingularError{entdeployment.Label}
 	}
 }
 
@@ -144,9 +144,9 @@ func (_q *DeploymentQuery) OnlyId(ctx context.Context) (id uuid.UUID, err error)
 	case 1:
 		id = ids[0]
 	case 0:
-		err = &NotFoundError{deployment.Label}
+		err = &NotFoundError{entdeployment.Label}
 	default:
-		err = &NotSingularError{deployment.Label}
+		err = &NotSingularError{entdeployment.Label}
 	}
 	return
 }
@@ -185,7 +185,7 @@ func (_q *DeploymentQuery) Ids(ctx context.Context) (ids []uuid.UUID, err error)
 		_q.Unique(true)
 	}
 	ctx = setContextOp(ctx, _q.ctx, ent.OpQueryIds)
-	if err = _q.Select(deployment.FieldId).Scan(ctx, &ids); err != nil {
+	if err = _q.Select(entdeployment.FieldId).Scan(ctx, &ids); err != nil {
 		return nil, err
 	}
 	return ids, nil
@@ -249,7 +249,7 @@ func (_q *DeploymentQuery) Clone() *DeploymentQuery {
 	return &DeploymentQuery{
 		config:     _q.config,
 		ctx:        _q.ctx.Clone(),
-		order:      append([]deployment.OrderOption{}, _q.order...),
+		order:      append([]entdeployment.OrderOption{}, _q.order...),
 		inters:     append([]Interceptor{}, _q.inters...),
 		predicates: append([]predicate.Deployment{}, _q.predicates...),
 		// clone intermediate query.
@@ -270,14 +270,14 @@ func (_q *DeploymentQuery) Clone() *DeploymentQuery {
 //	}
 //
 //	client.Deployment.Query().
-//		GroupBy(deployment.FieldAlias).
+//		GroupBy(entdeployment.FieldAlias).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
 func (_q *DeploymentQuery) GroupBy(field string, fields ...string) *DeploymentGroupBy {
 	_q.ctx.Fields = append([]string{field}, fields...)
 	grbuild := &DeploymentGroupBy{build: _q}
 	grbuild.flds = &_q.ctx.Fields
-	grbuild.label = deployment.Label
+	grbuild.label = entdeployment.Label
 	grbuild.scan = grbuild.Scan
 	return grbuild
 }
@@ -292,12 +292,12 @@ func (_q *DeploymentQuery) GroupBy(field string, fields ...string) *DeploymentGr
 //	}
 //
 //	client.Deployment.Query().
-//		Select(deployment.FieldAlias).
+//		Select(entdeployment.FieldAlias).
 //		Scan(ctx, &v)
 func (_q *DeploymentQuery) Select(fields ...string) *DeploymentSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)
 	sbuild := &DeploymentSelect{DeploymentQuery: _q}
-	sbuild.label = deployment.Label
+	sbuild.label = entdeployment.Label
 	sbuild.flds, sbuild.scan = &_q.ctx.Fields, sbuild.Scan
 	return sbuild
 }
@@ -319,7 +319,7 @@ func (_q *DeploymentQuery) prepareQuery(ctx context.Context) error {
 		}
 	}
 	for _, f := range _q.ctx.Fields {
-		if !deployment.ValidColumn(f) {
+		if !entdeployment.ValidColumn(f) {
 			return &ValidationError{Name: f, err: fmt.Errorf("ent: invalid field %q for query", f)}
 		}
 	}
@@ -374,7 +374,7 @@ func (_q *DeploymentQuery) sqlCount(ctx context.Context) (int, error) {
 }
 
 func (_q *DeploymentQuery) querySpec() *sqlgraph.QuerySpec {
-	_spec := sqlgraph.NewQuerySpec(deployment.Table, deployment.Columns, sqlgraph.NewFieldSpec(deployment.FieldId, field.TypeUuid))
+	_spec := sqlgraph.NewQuerySpec(entdeployment.Table, entdeployment.Columns, sqlgraph.NewFieldSpec(entdeployment.FieldId, field.TypeUuid))
 	_spec.From = _q.sql
 	if unique := _q.ctx.Unique; unique != nil {
 		_spec.Unique = *unique
@@ -383,9 +383,9 @@ func (_q *DeploymentQuery) querySpec() *sqlgraph.QuerySpec {
 	}
 	if fields := _q.ctx.Fields; len(fields) > 0 {
 		_spec.Node.Columns = make([]string, 0, len(fields))
-		_spec.Node.Columns = append(_spec.Node.Columns, deployment.FieldId)
+		_spec.Node.Columns = append(_spec.Node.Columns, entdeployment.FieldId)
 		for i := range fields {
-			if fields[i] != deployment.FieldId {
+			if fields[i] != entdeployment.FieldId {
 				_spec.Node.Columns = append(_spec.Node.Columns, fields[i])
 			}
 		}
@@ -415,10 +415,10 @@ func (_q *DeploymentQuery) querySpec() *sqlgraph.QuerySpec {
 
 func (_q *DeploymentQuery) sqlQuery(ctx context.Context) *sql.Selector {
 	builder := sql.Dialect(_q.driver.Dialect())
-	t1 := builder.Table(deployment.Table)
+	t1 := builder.Table(entdeployment.Table)
 	columns := _q.ctx.Fields
 	if len(columns) == 0 {
-		columns = deployment.Columns
+		columns = entdeployment.Columns
 	}
 	selector := builder.Select(t1.Columns(columns...)...).From(t1)
 	if _q.sql != nil {

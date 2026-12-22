@@ -9,9 +9,7 @@ import (
 	page "github.com/lesomnus/page"
 	ent "github.com/lesomnus/page/internal/ent"
 	predicate "github.com/lesomnus/page/internal/ent/predicate"
-	thing "github.com/lesomnus/page/internal/ent/thing"
 	patchpb "github.com/lesomnus/protobuf-patch/patchpb"
-	ent1 "github.com/protobuf-orm/ent"
 	dialect "github.com/protobuf-orm/ent/dialect"
 	sql "github.com/protobuf-orm/ent/dialect/sql"
 	sqlgraph "github.com/protobuf-orm/ent/dialect/sql/sqlgraph"
@@ -22,7 +20,12 @@ import (
 	status "google.golang.org/grpc/status"
 	proto "google.golang.org/protobuf/proto"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
+	time "time"
 	uuid "uuid"
+)
+
+import (
+	entThing "github.com/lesomnus/page/internal/ent/thing"
 )
 
 type ThingServiceServer struct {
@@ -35,11 +38,14 @@ type ThingServiceServer struct {
 //
 // It takes the options of [Server] so that what is built here can be told
 // where to report its writes and what it may see. Built without them, it
-// reports nowhere and sees everything.
+// reports nowhere and sees everything. An invalid option panics; use NewServer
+// to handle configuration errors before constructing individual services.
 func NewThingServiceServer(db *ent.Client, opts ...Option) page.ThingServiceServer {
 	s := Server{Store: Store{Db: db}}
 	for _, opt := range opts {
-		opt(&s)
+		if err := opt(&s); err != nil {
+			panic(err)
+		}
 	}
 	return ThingServiceServer{Store: s.Store}
 }
@@ -55,7 +61,7 @@ func ThingNarrow(ctx context.Context, scope Scope, p predicate.Thing) (predicate
 	ps := make([]predicate.Thing, 0, 3)
 
 	// A row that was erased is not a row a read answers with.
-	ps = append(ps, thing.DateErasedIsNil())
+	ps = append(ps, entThing.DateErasedIsNil())
 	if p != nil {
 		ps = append(ps, p)
 	}
@@ -75,7 +81,7 @@ func ThingNarrow(ctx context.Context, scope Scope, p predicate.Thing) (predicate
 	case 1:
 		return ps[0], nil
 	default:
-		return thing.And(ps...), nil
+		return entThing.And(ps...), nil
 	}
 }
 
@@ -115,6 +121,26 @@ func (s ThingServiceServer) image(v *page.Thing) *page.Thing {
 	}
 	return out
 }
+func (s ThingServiceServer) stamp(ctx context.Context, p predicate.Thing) (time.Time, error) {
+	q := s.Db.Thing.Query().Where(p).Select(entThing.FieldDateUpdated)
+	q.Modify(func(q *sql.Selector) {
+		switch s.Db.Dialect() {
+		case dialect.SQLite:
+		case dialect.Postgres:
+			q.For(sql.LockNoKeyUpdate)
+		default:
+			q.ForUpdate()
+		}
+	})
+	v, err := q.Only(ctx)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return s.now(), nil
+		}
+		return time.Time{}, err
+	}
+	return stampAfter(s.now(), v.DateUpdated), nil
+}
 
 // create is the row an Add of `req` writes, as a builder not yet saved,
 // and what the answer says about its edges. Add and AddMany both write
@@ -147,7 +173,7 @@ func (st ThingServiceServer) create(ctx context.Context, req *page.ThingAddReque
 	q.SetDesc(req.GetDesc())
 	q.SetDateUpdated(st.now())
 	if req.HasDateCreated() {
-		q.SetDateCreated(req.GetDateCreated().AsTime())
+		q.SetDateCreated(written(req.GetDateCreated().AsTime()))
 	} else {
 		q.SetDateCreated(st.now())
 	}
@@ -155,7 +181,10 @@ func (st ThingServiceServer) create(ctx context.Context, req *page.ThingAddReque
 }
 
 func (s ThingServiceServer) Add(ctx context.Context, req *page.ThingAddRequest) (*page.Thing, error) {
-	tx, err := ent1.JoinTx[*ent.Client, *ent.Tx](ctx, s.Db, s.Rec != nil)
+	if s.admission != nil {
+		ctx = request(ctx, req)
+	}
+	tx, err := join(ctx, s.Db, s.Rec != nil || s.admission != nil, s.admission != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +199,7 @@ func (s ThingServiceServer) Add(ctx context.Context, req *page.ThingAddRequest) 
 	}
 
 	var stored *ent.Thing
-	if snapshotOptions(s.Rec, page.ThingService_Add_FullMethodName).Value {
+	if s.images(page.ThingService_Add_FullMethodName).Value {
 		q.Stored(&stored)
 	}
 
@@ -196,10 +225,11 @@ func (s ThingServiceServer) Add(ctx context.Context, req *page.ThingAddRequest) 
 	if stored != nil {
 		value = s.image(stored.Proto())
 	}
-	if err := record(ctx, s.Rec, st.Db, Change{
-		By:    page.ThingService_Add_FullMethodName,
-		Key:   u.Id,
-		Value: value,
+	if err := record(ctx, s.Rec, s.admission, st.Db, Change{
+		Entity: "app.Thing",
+		By:     page.ThingService_Add_FullMethodName,
+		Key:    u.Id,
+		Value:  value,
 	}); err != nil {
 		return nil, err
 	}
@@ -243,17 +273,15 @@ func (s thingAddRuled) Add(ctx context.Context, req *page.ThingAddRequest) (*pag
 }
 
 func (s ThingServiceServer) Get(ctx context.Context, req *page.ThingGetRequest) (*page.Thing, error) {
-	p, err := ThingPick(req.GetRef())
-	if err != nil {
-		return nil, err
-	}
-	p, err = s.narrow(ctx, p)
+	p, err := ThingPickWithin(ctx, s.Scope, req.GetRef())
 	if err != nil {
 		return nil, err
 	}
 
 	q := s.Db.Thing.Query().Where(p)
-	ThingSelectInit(q, req.GetSelect())
+	if err := ThingSelectInit(ctx, s.Scope, q, req.GetSelect()); err != nil {
+		return nil, err
+	}
 
 	v, err := q.Only(ctx)
 	if err != nil {
@@ -266,56 +294,77 @@ func (s ThingServiceServer) Get(ctx context.Context, req *page.ThingGetRequest) 
 }
 
 func selectThingKey(q *ent.ThingQuery) {
-	q.Select(thing.FieldId)
+	q.Select(entThing.FieldId)
 }
 
 func ThingSelectedFields(m *page.ThingSelect) []string {
 	if m.GetAll() {
-		return thing.Columns
+		return entThing.Columns
 	}
 
-	vs := make([]string, 0, len(thing.Columns))
+	vs := make([]string, 0, len(entThing.Columns))
 	{
-		vs = append(vs, thing.FieldId)
+		vs = append(vs, entThing.FieldId)
 	}
 	if m.GetAlias() {
-		vs = append(vs, thing.FieldAlias)
+		vs = append(vs, entThing.FieldAlias)
 	}
 	if m.GetDesc() {
-		vs = append(vs, thing.FieldDesc)
+		vs = append(vs, entThing.FieldDesc)
 	}
 	if m.GetDateErased() {
-		vs = append(vs, thing.FieldDateErased)
+		vs = append(vs, entThing.FieldDateErased)
 	}
 	if m.GetDateUpdated() {
-		vs = append(vs, thing.FieldDateUpdated)
+		vs = append(vs, entThing.FieldDateUpdated)
 	}
 	if m.GetDateCreated() {
-		vs = append(vs, thing.FieldDateCreated)
+		vs = append(vs, entThing.FieldDateCreated)
 	}
 
 	return vs
 }
 
-func ThingSelect(q *ent.ThingQuery, m *page.ThingSelect) {
+// ThingSelect loads what `m` asks for, each edge through the Narrow
+// of the entity it reaches: an edge whose target `scope` keeps from this
+// caller is answered as its reference alone, as an edge nobody asked for
+// is. A nil scope narrows by nothing but whether the row is still there.
+func ThingSelect(ctx context.Context, scope Scope, q *ent.ThingQuery, m *page.ThingSelect) error {
 	if !m.GetAll() {
 		fields := ThingSelectedFields(m)
 		q.Select(fields...)
 	}
 	if m.HasTenant() {
+		p, err := TenantNarrow(ctx, scope, nil)
+		if err != nil {
+			return err
+		}
 		q.WithTenant(func(q *ent.TenantQuery) {
-			TenantSelect(q, m.GetTenant())
+			if p != nil {
+				q.Where(p)
+			}
+			err = TenantSelect(ctx, scope, q, m.GetTenant())
 		})
+		if err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
-func ThingSelectInit(q *ent.ThingQuery, m *page.ThingSelect) {
+// ThingSelectInit is [ThingSelect] for a select that may be
+// nil, which loads the keys of a list edge and nothing else.
+func ThingSelectInit(ctx context.Context, scope Scope, q *ent.ThingQuery, m *page.ThingSelect) error {
 	if m != nil {
-		ThingSelect(q, m)
+		return ThingSelect(ctx, scope, q, m)
 	}
+	return nil
 }
 
 func (s ThingServiceServer) Patch(ctx context.Context, req *page.ThingPatchRequest) (*page.Thing, error) {
+	if s.admission != nil {
+		ctx = request(ctx, req)
+	}
 	doc, err := ormpatch.FromPatchRequest(thingOrmEntity, req.ProtoReflect(), nil)
 	if err != nil {
 		if _, ok := status.FromError(err); ok {
@@ -362,13 +411,25 @@ func ThingGetKey(ctx context.Context, db *ent.Client, ref *page.ThingRef) (uuid.
 var thingOrmEntity = ormpatch.MustEntityOf(page.File_app_thing_proto, "Thing")
 
 var thingPatchColumns = entpatch.Columns{
-	1: thing.FieldId, 2: thing.TenantColumn, 4: thing.FieldAlias, 6: thing.FieldDesc, 14: thing.FieldDateErased, 13: thing.FieldDateUpdated, 15: thing.FieldDateCreated}
+	1: entThing.FieldId, 2: entThing.TenantColumn, 4: entThing.FieldAlias, 6: entThing.FieldDesc, 14: entThing.FieldDateErased, 13: entThing.FieldDateUpdated, 15: entThing.FieldDateCreated}
 
-func (s ThingServiceServer) Apply(ctx context.Context, req *page.ThingApplyRequest) (*page.Thing, error) {
-	if !req.HasPatch() {
-		return nil, status.Errorf(codes.InvalidArgument, "%s", ormpatch.ErrNoPatch)
+func (s ThingServiceServer) key(ctx context.Context, db *ent.Client, ref *page.ThingRef) (uuid.UUID, error) {
+	if ref.HasId() {
+		return ThingGetKey(ctx, db, ref)
 	}
-	return s.apply(ctx, req.GetRef(), req.GetPatch(), page.ThingService_Apply_FullMethodName)
+	var z uuid.UUID
+	p, err := ThingPickWithin(ctx, s.Scope, ref)
+	if err != nil {
+		return z, err
+	}
+	v, err := db.Thing.Query().Where(p).OnlyId(ctx)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return z, status.Error(codes.NotFound, "Thing not found")
+		}
+		return z, err
+	}
+	return v, nil
 }
 
 func (s ThingServiceServer) apply(ctx context.Context, ref *page.ThingRef, doc *patchpb.Patch, by string) (*page.Thing, error) {
@@ -382,6 +443,14 @@ func (s ThingServiceServer) apply(ctx context.Context, ref *page.ThingRef, doc *
 			return nil, status.Errorf(codes.InvalidArgument, "%s", err)
 		}
 		plan = v
+		for i, u := range plan.Writes {
+			switch u.Prop.Number() {
+			case 14, 13, 15:
+				if op, ok := u.Op.(ormpatch.SetColumn); ok {
+					plan.Writes[i].Op = ormpatch.SetColumn{Value: writtenTimestamp(op.Value)}
+				}
+			}
+		}
 	}
 
 	pred, mod, err := entpatch.Build(plan, thingPatchColumns, s.Db.Dialect())
@@ -392,7 +461,7 @@ func (s ThingServiceServer) apply(ctx context.Context, ref *page.ThingRef, doc *
 		return nil, status.Errorf(codes.Internal, "%s", err)
 	}
 
-	tx, err := ent1.JoinTx[*ent.Client, *ent.Tx](ctx, s.Db, true)
+	tx, err := join(ctx, s.Db, true, s.admission != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -401,19 +470,19 @@ func (s ThingServiceServer) apply(ctx context.Context, ref *page.ThingRef, doc *
 	st := s
 	st.Db = tx.Db
 
-	k, err := ThingGetKey(ctx, st.Db, ref)
+	k, err := s.key(ctx, st.Db, ref)
 	if err != nil {
 		return nil, err
 	}
 	at := &page.ThingRef{}
 	at.SetId(k[:])
-	p, err := s.narrow(ctx, thing.IdEQ(k))
+	p, err := s.narrow(ctx, entThing.IdEQ(k))
 	if err != nil {
 		return nil, err
 	}
 
 	var previous *page.Thing
-	images := snapshotOptions(s.Rec, by)
+	images := s.images(by)
 	if images.Previous && mod != nil {
 		u, err := st.snapshot(ctx, p, true)
 		if err != nil {
@@ -448,7 +517,11 @@ func (s ThingServiceServer) apply(ctx context.Context, ref *page.ThingRef, doc *
 		}
 		q.Modify(mod)
 		if !plan.WritesTo(13) {
-			q.SetDateUpdated(st.now())
+			next, err := st.stamp(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			q.SetDateUpdated(next)
 		}
 		tx.Writing()
 		if n, err := q.Save(ctx); err != nil {
@@ -482,7 +555,8 @@ func (s ThingServiceServer) apply(ctx context.Context, ref *page.ThingRef, doc *
 		if images.Value {
 			value = s.image(out)
 		}
-		if err := record(ctx, s.Rec, st.Db, Change{
+		if err := record(ctx, s.Rec, s.admission, st.Db, Change{
+			Entity:   "app.Thing",
 			By:       by,
 			Key:      k,
 			Patch:    doc,
@@ -499,16 +573,15 @@ func (s ThingServiceServer) apply(ctx context.Context, ref *page.ThingRef, doc *
 }
 
 func (s ThingServiceServer) Erase(ctx context.Context, req *page.ThingRef) (*page.ThingEraseResponse, error) {
-	p, err := ThingPick(req)
-	if err != nil {
-		return nil, err
+	if s.admission != nil {
+		ctx = request(ctx, req)
 	}
-	p, err = s.narrow(ctx, p)
+	p, err := ThingPickWithin(ctx, s.Scope, req)
 	if err != nil {
 		return nil, err
 	}
 
-	tx, err := ent1.JoinTx[*ent.Client, *ent.Tx](ctx, s.Db, s.Rec != nil)
+	tx, err := join(ctx, s.Db, true, s.admission != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -519,14 +592,14 @@ func (s ThingServiceServer) Erase(ctx context.Context, req *page.ThingRef) (*pag
 
 	var k any
 	var previous *page.Thing
-	if s.Rec != nil {
-		images := snapshotOptions(s.Rec, page.ThingService_Erase_FullMethodName)
+	if s.Rec != nil || s.admission != nil {
+		images := s.images(page.ThingService_Erase_FullMethodName)
 		var v *ent.Thing
 		var err error
 		if images.Previous {
 			v, err = st.snapshot(ctx, p, true)
 		} else {
-			v, err = st.Db.Thing.Query().Where(p).Select(thing.FieldId).Only(ctx)
+			v, err = st.Db.Thing.Query().Where(p).Select(entThing.FieldId).Only(ctx)
 		}
 		if err != nil {
 			if ent.IsNotFound(err) {
@@ -539,19 +612,24 @@ func (s ThingServiceServer) Erase(ctx context.Context, req *page.ThingRef) (*pag
 		if images.Previous {
 			previous = s.image(v.Proto())
 		}
-		p = thing.And(p, thing.IdEQ(v.Id))
+		p = entThing.And(p, entThing.IdEQ(v.Id))
 	}
 
+	at, err := st.stamp(ctx, p)
+	if err != nil {
+		return nil, err
+	}
 	tx.Writing()
 	u := st.Db.Thing.Update().Where(p)
-	u.SetDateErased(st.now())
-	u.SetDateUpdated(st.now())
+	u.SetDateErased(at)
+	u.SetDateUpdated(at)
 	n, err := u.Save(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if n > 0 {
-		if err := record(ctx, s.Rec, st.Db, Change{
+		if err := record(ctx, s.Rec, s.admission, st.Db, Change{
+			Entity:   "app.Thing",
 			By:       page.ThingService_Erase_FullMethodName,
 			Key:      k,
 			Previous: previous,
@@ -583,7 +661,7 @@ func ThingPick(req *page.ThingRef) (predicate.Thing, error) {
 		return nil, err
 	}
 
-	return thing.And(thing.DateErasedIsNil(), p), nil
+	return entThing.And(entThing.DateErasedIsNil(), p), nil
 }
 
 func pickThing(req *page.ThingRef) (predicate.Thing, error) {
@@ -592,21 +670,45 @@ func pickThing(req *page.ThingRef) (predicate.Thing, error) {
 		if v, err := entuuid.FromBytes(req.GetId()); err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "id: %s", err)
 		} else {
-			return thing.IdEQ(v), nil
+			return entThing.IdEQ(v), nil
 		}
 	case page.ThingRef_Slug_case:
 		k := req.GetSlug()
 		ps := make([]predicate.Thing, 0, 2)
-		ps = append(ps, thing.AliasEQ(k.GetAlias()))
+		ps = append(ps, entThing.AliasEQ(k.GetAlias()))
 		if p, err := TenantPick(k.GetTenant()); err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "slug.tenant: %s", err)
 		} else {
-			ps = append(ps, thing.HasTenantWith(p))
+			ps = append(ps, entThing.HasTenantWith(p))
 		}
-		return thing.And(ps...), nil
+		return entThing.And(ps...), nil
 	case page.ThingRef_Key_not_set_case:
 		return nil, status.Errorf(codes.InvalidArgument, "key not set: Thing")
 	default:
 		return nil, status.Errorf(codes.Unimplemented, "unknown type of key: %s", req.WhichKey())
 	}
+}
+
+// ThingPickWithin answers with the predicate `req` selects on, narrowed
+// by `scope` as a read of a Thing is, and with every row `req` names
+// it through narrowed by `scope` as a read of that row's entity is. A name
+// through a row `scope` keeps from the caller selects no row.
+func ThingPickWithin(ctx context.Context, scope Scope, req *page.ThingRef) (predicate.Thing, error) {
+	p, err := ThingPick(req)
+	if err != nil {
+		return nil, err
+	}
+	switch req.WhichKey() {
+	case page.ThingRef_Slug_case:
+		k := req.GetSlug()
+		ps := []predicate.Thing{}
+		ps = append(ps, entThing.AliasEQ(k.GetAlias()))
+		if p, err := TenantPickWithin(ctx, scope, k.GetTenant()); err != nil {
+			return nil, err
+		} else {
+			ps = append(ps, entThing.HasTenantWith(p))
+		}
+		p = entThing.And(ps...)
+	}
+	return ThingNarrow(ctx, scope, p)
 }
