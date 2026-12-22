@@ -203,7 +203,7 @@ go mod tidy
 
 스키마 변경 뒤에는 위 명령으로 재생성한다. 생성된 `*.pb.go`, `*.g.go`,
 `server/`, `internal/ent/`, `ts/gen/`는 직접 수정하지 않는다. payday는
-`v0.0.0-20261025134239-7ae6f76a47ac`에 고정되어 있다.
+`v0.0.0-20261222143538-9e659a702516`에 고정되어 있다.
 
 [MVP 설정·운영 안내](docs/mvp.md)에 데이터 구조와 preview/GC 의미론, DNS/TLS,
 검증 범위를 기록했다. 기본 MVP는 [계획 #2](https://github.com/lesomnus/page/issues/2),

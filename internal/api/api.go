@@ -204,6 +204,9 @@ func paginate[T interface{ GetId() []byte }](all []T, kind string, size int32, a
 	return selected, next, nil
 }
 func (s *Sites) List(ctx context.Context, r *page.SiteListRequest) (*page.SiteListResponse, error) {
+	if r.GetSelect() != nil {
+		return nil, status.Error(codes.Unimplemented, "field selection is not supported")
+	}
 	all, e := s.all(ctx)
 	if e != nil {
 		return nil, e
@@ -219,6 +222,9 @@ func (s *Sites) List(ctx context.Context, r *page.SiteListRequest) (*page.SiteLi
 	return page.SiteListResponse_builder{Items: items, Next: next}.Build(), nil
 }
 func (s *Deployments) List(ctx context.Context, r *page.DeploymentListRequest) (*page.DeploymentListResponse, error) {
+	if r.GetSelect() != nil {
+		return nil, status.Error(codes.Unimplemented, "field selection is not supported")
+	}
 	all, e := s.all(ctx)
 	if e != nil {
 		return nil, e

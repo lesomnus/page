@@ -81,4 +81,11 @@ func TestGeneratedServicesOverGRPCWithoutDatabase(t *testing.T) {
 	if rs.GetItems()[0].GetSourceKind() != "git" || rs.GetItems()[0].GetSourceId() != "source" {
 		t.Fatal("lost origin")
 	}
+	// A select is refused by List as it is by Get, never answered with every field.
+	if _, e = sites.List(ctx, page.SiteListRequest_builder{Select: page.SiteSelect_builder{}.Build()}.Build()); status.Code(e) != codes.Unimplemented {
+		t.Fatalf("site list select: %v", e)
+	}
+	if _, e = deployments.List(ctx, page.DeploymentListRequest_builder{Select: page.DeploymentSelect_builder{}.Build()}.Build()); status.Code(e) != codes.Unimplemented {
+		t.Fatalf("deployment list select: %v", e)
+	}
 }
