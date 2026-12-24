@@ -35,6 +35,7 @@ type Server interface {
 	Outbox() OutboxServiceServer
 	Owed() OwedServiceServer
 	RowSeal() RowSealServiceServer
+	StoreMark() StoreMarkServiceServer
 	Site() SiteServiceServer
 	Thing() ThingServiceServer
 }
@@ -53,6 +54,7 @@ func RegisterServer(g grpc.ServiceRegistrar, s Server) {
 	RegisterOutboxServiceServer(g, s.Outbox())
 	RegisterOwedServiceServer(g, s.Owed())
 	RegisterRowSealServiceServer(g, s.RowSeal())
+	RegisterStoreMarkServiceServer(g, s.StoreMark())
 	RegisterSiteServiceServer(g, s.Site())
 	RegisterThingServiceServer(g, s.Thing())
 }
@@ -67,6 +69,7 @@ type UnimplementedServer struct {
 	OutboxServer     OutboxServiceServer
 	OwedServer       OwedServiceServer
 	RowSealServer    RowSealServiceServer
+	StoreMarkServer  StoreMarkServiceServer
 	SiteServer       SiteServiceServer
 	ThingServer      ThingServiceServer
 }
@@ -84,8 +87,11 @@ func (UnimplementedServer) Holder() HolderServiceServer   { return Unimplemented
 func (UnimplementedServer) Outbox() OutboxServiceServer   { return UnimplementedOutboxServiceServer{} }
 func (UnimplementedServer) Owed() OwedServiceServer       { return UnimplementedOwedServiceServer{} }
 func (UnimplementedServer) RowSeal() RowSealServiceServer { return UnimplementedRowSealServiceServer{} }
-func (UnimplementedServer) Site() SiteServiceServer       { return UnimplementedSiteServiceServer{} }
-func (UnimplementedServer) Thing() ThingServiceServer     { return UnimplementedThingServiceServer{} }
+func (UnimplementedServer) StoreMark() StoreMarkServiceServer {
+	return UnimplementedStoreMarkServiceServer{}
+}
+func (UnimplementedServer) Site() SiteServiceServer   { return UnimplementedSiteServiceServer{} }
+func (UnimplementedServer) Thing() ThingServiceServer { return UnimplementedThingServiceServer{} }
 
 type StaticServer struct {
 	DeploymentServer DeploymentServiceServer
@@ -97,6 +103,7 @@ type StaticServer struct {
 	OutboxServer     OutboxServiceServer
 	OwedServer       OwedServiceServer
 	RowSealServer    RowSealServiceServer
+	StoreMarkServer  StoreMarkServiceServer
 	SiteServer       SiteServiceServer
 	ThingServer      ThingServiceServer
 }
@@ -110,6 +117,7 @@ func (s StaticServer) Holder() HolderServiceServer         { return s.HolderServ
 func (s StaticServer) Outbox() OutboxServiceServer         { return s.OutboxServer }
 func (s StaticServer) Owed() OwedServiceServer             { return s.OwedServer }
 func (s StaticServer) RowSeal() RowSealServiceServer       { return s.RowSealServer }
+func (s StaticServer) StoreMark() StoreMarkServiceServer   { return s.StoreMarkServer }
 func (s StaticServer) Site() SiteServiceServer             { return s.SiteServer }
 func (s StaticServer) Thing() ThingServiceServer           { return s.ThingServer }
 
@@ -123,6 +131,7 @@ type Client interface {
 	Outbox() OutboxServiceClient
 	Owed() OwedServiceClient
 	RowSeal() RowSealServiceClient
+	StoreMark() StoreMarkServiceClient
 	Site() SiteServiceClient
 	Thing() ThingServiceClient
 }
@@ -138,6 +147,7 @@ func NewClient(c *grpc.ClientConn) Client {
 		_Outbox:     NewOutboxServiceClient(c),
 		_Owed:       NewOwedServiceClient(c),
 		_RowSeal:    NewRowSealServiceClient(c),
+		_StoreMark:  NewStoreMarkServiceClient(c),
 		_Site:       NewSiteServiceClient(c),
 		_Thing:      NewThingServiceClient(c),
 	}
@@ -153,6 +163,7 @@ type client struct {
 	_Outbox     OutboxServiceClient
 	_Owed       OwedServiceClient
 	_RowSeal    RowSealServiceClient
+	_StoreMark  StoreMarkServiceClient
 	_Site       SiteServiceClient
 	_Thing      ThingServiceClient
 }
@@ -166,6 +177,7 @@ func (c *client) Holder() HolderServiceClient         { return c._Holder }
 func (c *client) Outbox() OutboxServiceClient         { return c._Outbox }
 func (c *client) Owed() OwedServiceClient             { return c._Owed }
 func (c *client) RowSeal() RowSealServiceClient       { return c._RowSeal }
+func (c *client) StoreMark() StoreMarkServiceClient   { return c._StoreMark }
 func (c *client) Site() SiteServiceClient             { return c._Site }
 func (c *client) Thing() ThingServiceClient           { return c._Thing }
 

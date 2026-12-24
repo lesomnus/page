@@ -35,6 +35,7 @@ import (
 	entOwed "github.com/lesomnus/page/internal/ent/owed"
 	entRowSeal "github.com/lesomnus/page/internal/ent/rowseal"
 	entSite "github.com/lesomnus/page/internal/ent/site"
+	entStoreMark "github.com/lesomnus/page/internal/ent/storemark"
 	entTenant "github.com/lesomnus/page/internal/ent/tenant"
 	entThing "github.com/lesomnus/page/internal/ent/thing"
 )
@@ -534,6 +535,8 @@ func WithAdmission(check Admission, entities ...string) Option {
 		a.methods["/app.OwedService"] = "app.Owed"
 		a.types["RowSeal"] = "app.RowSeal"
 		a.methods["/app.RowSealService"] = "app.RowSeal"
+		a.types["StoreMark"] = "app.StoreMark"
+		a.methods["/app.StoreMarkService"] = "app.StoreMark"
 		a.types["Site"] = "app.Site"
 		a.methods["/app.SiteService"] = "app.Site"
 		a.types["Thing"] = "app.Thing"
@@ -691,6 +694,7 @@ type Scope interface {
 	OutboxScope(ctx context.Context) (predicate.Outbox, error)
 	OwedScope(ctx context.Context) (predicate.Owed, error)
 	RowSealScope(ctx context.Context) (predicate.RowSeal, error)
+	StoreMarkScope(ctx context.Context) (predicate.StoreMark, error)
 	SiteScope(ctx context.Context) (predicate.Site, error)
 	ThingScope(ctx context.Context) (predicate.Thing, error)
 }
@@ -732,6 +736,9 @@ func (Unscoped) OwedScope(_ context.Context) (predicate.Owed, error) {
 	return nil, nil
 }
 func (Unscoped) RowSealScope(_ context.Context) (predicate.RowSeal, error) {
+	return nil, nil
+}
+func (Unscoped) StoreMarkScope(_ context.Context) (predicate.StoreMark, error) {
 	return nil, nil
 }
 func (Unscoped) SiteScope(_ context.Context) (predicate.Site, error) {
@@ -938,6 +945,26 @@ func (ss Scopes) RowSealScope(ctx context.Context) (predicate.RowSeal, error) {
 	}
 
 	return entRowSeal.And(ps...), nil
+}
+
+func (ss Scopes) StoreMarkScope(ctx context.Context) (predicate.StoreMark, error) {
+	ps := make([]predicate.StoreMark, 0, len(ss))
+	for _, s := range ss {
+		p, err := s.StoreMarkScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			continue
+		}
+
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return nil, nil
+	}
+
+	return entStoreMark.And(ps...), nil
 }
 
 func (ss Scopes) SiteScope(ctx context.Context) (predicate.Site, error) {
@@ -1232,5 +1259,8 @@ func (s Server) Holder() page.HolderServiceServer     { return HolderServiceServ
 func (s Server) Outbox() page.OutboxServiceServer     { return OutboxServiceServer{Store: s.Store} }
 func (s Server) Owed() page.OwedServiceServer         { return OwedServiceServer{Store: s.Store} }
 func (s Server) RowSeal() page.RowSealServiceServer   { return RowSealServiceServer{Store: s.Store} }
-func (s Server) Site() page.SiteServiceServer         { return SiteServiceServer{Store: s.Store} }
-func (s Server) Thing() page.ThingServiceServer       { return ThingServiceServer{Store: s.Store} }
+func (s Server) StoreMark() page.StoreMarkServiceServer {
+	return StoreMarkServiceServer{Store: s.Store}
+}
+func (s Server) Site() page.SiteServiceServer   { return SiteServiceServer{Store: s.Store} }
+func (s Server) Thing() page.ThingServiceServer { return ThingServiceServer{Store: s.Store} }

@@ -33,6 +33,9 @@ type RowSeal func(*sql.Selector)
 // Site is the predicate function for site builders.
 type Site func(*sql.Selector)
 
+// StoreMark is the predicate function for storemark builders.
+type StoreMark func(*sql.Selector)
+
 // Tenant is the predicate function for tenant builders.
 type Tenant func(*sql.Selector)
 

@@ -22,6 +22,7 @@ import { OutboxSchema } from './app/payday/outbox_pb.js'
 import { OwedSchema } from './app/payday/owed_pb.js'
 import { RowSealSchema } from './app/payday/rowseal_pb.js'
 import { SiteSchema } from './app/site_pb.js'
+import { StoreMarkSchema } from './app/payday/storemark_pb.js'
 import { TenantSchema } from './app/payday/tenant_pb.js'
 import { ThingSchema } from './app/thing_pb.js'
 import { AccessService } from './app/payday/access_svc_pb.js'
@@ -33,6 +34,7 @@ import { OutboxService } from './app/payday/outbox_svc_pb.js'
 import { OwedService } from './app/payday/owed_svc_pb.js'
 import { RowSealService } from './app/payday/rowseal_svc_pb.js'
 import { SiteService } from './app/site_svc_pb.js'
+import { StoreMarkService } from './app/payday/storemark_svc_pb.js'
 import { TenantService } from './app/payday/tenant_svc_pb.js'
 import { ThingService } from './app/thing_svc_pb.js'
 
@@ -132,6 +134,16 @@ export const Site = {
 	service: SiteService,
 } as const satisfies EntityDesc
 
+/** app.StoreMark, as the store holds it. */
+export const StoreMark = {
+	typeName: "app.StoreMark",
+	schema: StoreMarkSchema,
+	domain: 253,
+	key: "id",
+	ids: ["id"],
+	service: StoreMarkService,
+} as const satisfies EntityDesc
+
 /** app.Tenant, as the store holds it. */
 export const Tenant = {
 	typeName: "app.Tenant",
@@ -158,5 +170,5 @@ export const Thing = {
 } as const satisfies EntityDesc
 
 /** Every entity of this app, which is what a store is opened over. */
-export const entities = [Access, Archived, Audit, Deployment, Holder, Outbox, Owed, RowSeal, Site, Tenant, Thing] as const
+export const entities = [Access, Archived, Audit, Deployment, Holder, Outbox, Owed, RowSeal, Site, StoreMark, Tenant, Thing] as const
 

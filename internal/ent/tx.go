@@ -30,6 +30,8 @@ type Tx struct {
 	RowSeal *RowSealClient
 	// Site is the client for interacting with the Site builders.
 	Site *SiteClient
+	// StoreMark is the client for interacting with the StoreMark builders.
+	StoreMark *StoreMarkClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
 	// Thing is the client for interacting with the Thing builders.
@@ -174,6 +176,7 @@ func (tx *Tx) init() {
 	tx.Owed = NewOwedClient(tx.config)
 	tx.RowSeal = NewRowSealClient(tx.config)
 	tx.Site = NewSiteClient(tx.config)
+	tx.StoreMark = NewStoreMarkClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
 	tx.Thing = NewThingClient(tx.config)
 }
