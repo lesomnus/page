@@ -74,7 +74,7 @@ func NewCmdInit(c *cmd.Config) *xli.Command {
 
 			// The schema, so that a fresh database is one this can run against.
 			// A deployment with migrations of its own does that instead; see
-			// payday's `migrate`.
+			// payday's `entschema.Migrations`.
 			if err := Migrate(ctx, s); err != nil {
 				return err
 			}

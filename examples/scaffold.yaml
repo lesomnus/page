@@ -9,7 +9,13 @@ db:
   dsn: "file:page.db?_pragma=foreign_keys(1)"
 
 server:
-  addr: ":50051"
+  # This machine and nobody else. `cli/serve.go` reads credentials with
+  # `auth.Plain`, which believes whatever a caller writes, so who can reach this
+  # address is who can be anybody. Replace that first; then a deployment -- a
+  # container, where loopback is the container's own -- names the address it
+  # serves on, here or as `PAGE_SERVER_ADDR=:50051`, and the one below as
+  # `PAGE_SERVER_HTTP_ADDR=:8080`.
+  addr: "127.0.0.1:50051"
 
   # The second listener, for whatever cannot speak gRPC -- which is every
   # browser. Delete this block and no port is opened, which is what an app with
@@ -19,7 +25,7 @@ server:
   # handed to the handler a gRPC client would have reached, so it goes through
   # the same interceptors and behind the same wall.
   http:
-    addr: ":8080"
+    addr: "127.0.0.1:8080"
     allow_web: true
     # Which page may call. Nothing here is same-origin only, which is right for
     # a built UI this server also serves and wrong for `npm run dev` -- that is

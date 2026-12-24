@@ -126,7 +126,8 @@ So two things refuse rather than trusting anyone to remember:
   answers anything and refuses one that is not the shape `internal/ent`
   describes, printing the SQL that is missing. Writing that migration is yours —
   payday's entities and yours are in one database and one ent client, so payday
-  cannot own it.
+  cannot own it. It also refuses one that does not say which payday migrated
+  it: `Migrate` writes that, so a database made before is migrated once.
 
 Neither says anything when it cannot: a `replace` to a checkout, a workspace, a
 build with no version — all of those are somebody developing, and a guard that
@@ -244,7 +245,7 @@ listener in it:
 ```yaml
 server:
   http:
-    addr: ":8080"
+    addr: "127.0.0.1:8080"
     allow_web: true
     origins: ["http://localhost:5173"]
 ```

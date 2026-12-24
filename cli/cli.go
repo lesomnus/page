@@ -98,7 +98,16 @@ func Cmd(c *cmd.Config) *xli.Command {
 // invalid -- a build of it `CONCURRENTLY` that did not finish -- is refused
 // before anything is made: found by its name, it would be taken for made, and
 // read by nothing from then on. See `valid`.
+//
+// All of it runs inside `valid.Migrate`, which refuses a store a newer payday
+// wrote, or another app's, before anything is touched, and writes on the store
+// that this payday migrated it once everything is in place.
 func Migrate(ctx context.Context, s *cmd.Server) error {
+	return valid.Migrate(ctx, s.Db, s.Dialect, pd.App, func(ctx context.Context) error { return migrate(ctx, s) })
+}
+
+// migrate is what [Migrate] does to the tables.
+func migrate(ctx context.Context, s *cmd.Server) error {
 	if err := rename.Indexes(ctx, s.Db, s.Dialect, pd.IndexRenames); err != nil {
 		return err
 	}
