@@ -47,6 +47,11 @@ github:
     asset_retention: 24h
     branches: ["main", "develop", "feature/*"]
     tags: ["v*"]
+    tag_retention: # 없으면 맞는 tag를 모두 게시한다
+      semver:
+        minors: 3
+        patches: 1
+        line_aliases: false
     recent_commits: 10
 ```
 
@@ -58,12 +63,38 @@ github:
 - `token`이 비어 있으면 `GITHUB_TOKEN`을 읽는다. `token: "${SOURCE_TOKEN}"`처럼
   별도 환경 변수도 사용할 수 있다. `config` 명령은 토큰을 가린다.
 - `branches`와 `tags`는 짧은 Git ref 이름에 적용하는 glob이다. `*`는 전체를 선택한다.
+- `tag_retention.semver`는 `tags`에 맞은 tag 중 게시 상태로 둘 버전을 고른다. `minors`는
+  최신 `major.minor` 라인 수(major를 가리지 않고 센다), `patches`는 라인마다 둘 최신 버전
+  수이며 0은 제한 없음이다. 아래 [tag 보존](#tag-보존)에 규칙을 적었다.
 - `recent_commits`는 운영 브랜치의 first-parent를 따라 선택할 커밋 수다. 기본은 10이고,
   커밋 시간순이나 최근 성공 배포 수를 의미하지 않는다.
 - `asset_retention`은 운영 전환 뒤 이전 릴리스의 불변 자산을 제공할 기간이며 기본은
   24시간이다. `gc_grace`는 공개 참조와 자산 유예가 모두 끝난 릴리스의 삭제 대기 기간이다.
 - 업로드 제한은 `max_archive_bytes`(압축/확장 아카이브, 기본 256 MiB),
   `max_file_bytes`(기본 64 MiB), `max_files`(기본 10,000)로 설정한다.
+
+### tag 보존
+
+`tag_retention.semver`가 있으면 sync는 패스마다 저장소의 tag 목록만으로 게시할 tag를 다시
+계산한다.
+
+- `1.2.3`이나 `v1.2.3`처럼 `MAJOR.MINOR.PATCH`를 모두 갖춘 tag만 버전으로 센다. `nightly`,
+  `v2`, `v2.0`처럼 그렇지 않은 tag는 순서를 매길 수 없으므로 정책과 무관하게 게시한다.
+- prerelease(`v2.1.0-rc.1`)는 그 라인에 정식 버전이 없는 동안만 그 라인의 버전으로 센다.
+  정식 버전이 생기면 그 라인의 prerelease는 모두 내린다. prerelease만 있는 라인도 `minors`의
+  한 자리를 차지한다.
+- 고르지 않은 tag는 아카이브를 받지 않고 게시하지 않는다. 게시되어 있던 tag는 다음 패스에서
+  preview 이름을 잃고, 다른 branch·tag·최근 커밋이 가리키지 않는 릴리스는 `gc_grace` 뒤에
+  삭제한다. 그 뒤에는 그 릴리스로 pin·rollback할 수 없다. 운영 릴리스와 pin 대상은 정책과
+  무관하게 남는다.
+- 창 밖 라인에 뒤늦게 찍은 버전(`v2.0.0` 뒤의 `v1.0.2`)은 게시하지 않는다. 최신 tag를
+  지우면 창이 뒤로 밀려 이전 tag를 다시 게시한다. 정책을 없애거나 수를 늘리면 GitHub에 남은
+  tag를 다시 게시한다.
+- `line_aliases: true`면 남긴 라인마다 `v2.0` 같은 `major.minor` 이름을 그 라인의 최신 정식
+  버전에 tag로 함께 게시한다. 새 patch를 찍으면 이름이 그 버전으로 옮겨 간다. 이름은 최신
+  버전 tag의 `v` 유무를 따르고, prerelease만 있는 라인에는 만들지 않는다. 저장소에 같은
+  이름의 실제 tag가 있으면 만들지 않는다. `status`에는 `refs/tags/v2.0`인 tag로
+  보이며, `preview_alias_mode: tag-first`에서 `v2-0--foo.example.com`으로 제공한다.
 
 AWS 자격 증명은 SDK의 표준 환경 변수·프로파일·실행 환경 자격 증명 체인을 따른다.
 실제 AWS S3에서는 버킷을 먼저 만들고 endpoint를 비운다. sync에는 해당 prefix의

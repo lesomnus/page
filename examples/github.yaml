@@ -23,5 +23,11 @@ github:
     recent_commits: 10
     branches: [main, 'feature/*']
     tags: ['v*']
+    # Keep only the newest versions published; without it every matched tag is.
+    # tag_retention:
+    #   semver:
+    #     minors: 3 # newest major.minor lines
+    #     patches: 1 # newest versions of each line
+    #     line_aliases: true # also publish v2.0 at the line's newest release
     gc_grace: 24h
     asset_retention: 24h

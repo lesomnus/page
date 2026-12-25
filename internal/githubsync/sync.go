@@ -35,6 +35,7 @@ type Config struct {
 	AssetRetention    time.Duration `yaml:"asset_retention"`
 	Branches          []string      `yaml:"branches"`
 	Tags              []string      `yaml:"tags"`
+	TagRetention      *TagRetention `yaml:"tag_retention,omitempty"`
 	RecentCommits     int           `yaml:"recent_commits"`
 	MaxArchiveBytes   int64         `yaml:"max_archive_bytes"`
 	MaxFileBytes      int64         `yaml:"max_file_bytes"`
@@ -121,6 +122,9 @@ func New(catalog *deploy.Catalog, cfg Config) (*Sync, error) {
 	}
 	if cfg.PollInterval < 0 || cfg.GCGrace < 0 || cfg.AssetRetention < 0 || cfg.RecentCommits < 0 || cfg.RecentCommits > 1000 || cfg.MaxArchiveBytes < 1 || cfg.MaxFileBytes < 1 || cfg.MaxFiles < 1 {
 		return nil, errors.New("invalid GitHub polling, retention or upload limits")
+	}
+	if r := cfg.TagRetention; r != nil && r.Semver != nil && (r.Semver.Minors < 0 || r.Semver.Patches < 0) {
+		return nil, errors.New("tag_retention.semver minors and patches must not be negative")
 	}
 	for _, p := range append(append([]string{}, cfg.Branches...), cfg.Tags...) {
 		if _, err := path.Match(p, ""); err != nil {
@@ -270,10 +274,23 @@ func (s *Sync) syncRepository(ctx context.Context, repo repository, name string)
 		if err != nil {
 			return err
 		}
+		names := map[string]bool{}
+		var matched []namedCommit
 		for _, t := range tags {
+			names[t.Name] = true
 			if matches(s.cfg.Tags, t.Name) {
-				refs = append(refs, wantedRef{"tag", "refs/tags/" + t.Name, t.Commit.SHA})
+				matched = append(matched, t)
 			}
+		}
+		// A tag the policy leaves out is not published at all, and one that was
+		// published loses its alias here and is collected like any other ref.
+		if r := s.cfg.TagRetention; r != nil && r.Semver != nil {
+			var lines []namedCommit
+			matched, lines = retainTags(matched, names, *r.Semver)
+			matched = append(matched, lines...)
+		}
+		for _, t := range matched {
+			refs = append(refs, wantedRef{"tag", "refs/tags/" + t.Name, t.Commit.SHA})
 		}
 	}
 	selected := map[string]bool{head.SHA: true}
