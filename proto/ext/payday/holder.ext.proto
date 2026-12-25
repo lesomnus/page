@@ -5,7 +5,8 @@ package payday;
 // What this app adds to payday's Holder.
 //
 // An overlay may only **add**, and only in the numbers payday left free: 8..12
-// and from 16. Generation refuses one that redeclares a number payday owns,
+// and from 16, all but 100..199, which are kept for the fields payday adds
+// later. Generation refuses one that redeclares a number payday owns,
 // because the merge would take the overlay's word and `alias` would quietly
 // become whatever it said.
 //

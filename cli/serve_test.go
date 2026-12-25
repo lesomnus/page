@@ -26,6 +26,8 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/lesomnus/payday/auth"
+
 	app "github.com/lesomnus/page"
 	"github.com/lesomnus/page/cli"
 	"github.com/lesomnus/page/cmd"
@@ -47,6 +49,7 @@ func scaffold(t *testing.T) (*cmd.Server, cmd.Config) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
+	s.Auth = auth.Plain()
 	if err := cli.Migrate(ctx, s); err != nil {
 		t.Fatal(err)
 	}
@@ -80,8 +83,8 @@ func serve(t *testing.T, s *cmd.Server, c cmd.Config) (addr string, stop func() 
 		select {
 		case err := <-done:
 			return err
-		case <-time.After(cmd.ShutdownLimit + 2*time.Second):
-			return errors.New("still serving past cmd.ShutdownLimit")
+		case <-time.After(cmd.Stop.Limit() + 2*time.Second):
+			return errors.New("still serving past cmd.Stop.Limit")
 		}
 	}
 }

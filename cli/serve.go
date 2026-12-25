@@ -10,11 +10,13 @@ import (
 	"github.com/lesomnus/xli"
 	entschema "github.com/protobuf-orm/ent/dialect/sql/schema"
 
+	"github.com/lesomnus/payday/auth"
 	"github.com/lesomnus/payday/spin"
 	"github.com/lesomnus/payday/valid"
 
 	"github.com/lesomnus/page/cmd"
 	entmigrate "github.com/lesomnus/page/internal/ent/migrate"
+	"github.com/lesomnus/page/server/pd"
 )
 
 // NewCmdServe is `<app> serve`.
@@ -43,7 +45,18 @@ func NewCmdServe(c *cmd.Config) *xli.Command {
 			if err != nil {
 				return err
 			}
-			defer s.CloseWithin(ctx)
+			defer cmd.Stop.Close(ctx, s.Close)
+
+			// **Development only.** `Plain` believes whatever a caller writes
+			// about themselves: anybody who can reach this server is anybody
+			// they say they are. It is here because the alternative is an app
+			// that cannot be run until there is an identity provider, and it is
+			// why `server.addr` is this machine's own address.
+			//
+			// Put what this app really reads here before anybody else can
+			// reach it -- `authsession`, `authoidc`, `auth.Bearer`,
+			// `auth.MTls()`. Without this line the server refuses to start.
+			s.Auth = auth.Plain()
 
 			// The database, before anything is served on it.
 			//
@@ -63,6 +76,11 @@ func NewCmdServe(c *cmd.Config) *xli.Command {
 				if err := Migrate(ctx, s); err != nil {
 					return err
 				}
+			} else if err := valid.Store(ctx, s.Db, s.Dialect, pd.App); err != nil {
+				// What the store says of itself, before its shape: whose it is,
+				// and which payday migrated it. Of another app's database the
+				// shape says only that every table is missing.
+				return err
 			} else if err := entschema.Check(ctx, s.Db, s.Dialect, entmigrate.Tables); err != nil {
 				return err
 			} else if err := valid.Indexes(ctx, s.Db, s.Dialect, entmigrate.Tables); err != nil {
@@ -92,10 +110,10 @@ func NewCmdServe(c *cmd.Config) *xli.Command {
 				return err
 			}
 
-			// The background work and the server, together: whichever stops
-			// first stops the other, and both within what `cmd` says a stop
-			// takes.
-			return cmd.Beside(ctx,
+			// The background work and the server, together: one that fails
+			// stops the other, and a signal both, within what `cmd.Stop` says
+			// a stop takes.
+			return cmd.Stop.Beside(ctx,
 				func(ctx context.Context) error {
 					return spin.Run(ctx, slices.Values(s.Spin), spin.WithLease(lease))
 				},

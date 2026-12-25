@@ -31,6 +31,8 @@ import (
 
 	entsite "github.com/lesomnus/page/internal/ent/site"
 
+	entstoremark "github.com/lesomnus/page/internal/ent/storemark"
+
 	enttenant "github.com/lesomnus/page/internal/ent/tenant"
 
 	entthing "github.com/lesomnus/page/internal/ent/thing"
@@ -103,6 +105,7 @@ func checkColumn(t, c string) error {
 			entowed.Table:       entowed.ValidColumn,
 			entrowseal.Table:    entrowseal.ValidColumn,
 			entsite.Table:       entsite.ValidColumn,
+			entstoremark.Table:  entstoremark.ValidColumn,
 			enttenant.Table:     enttenant.ValidColumn,
 			entthing.Table:      entthing.ValidColumn,
 		})
