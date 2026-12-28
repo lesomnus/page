@@ -83,10 +83,10 @@ in it they are yours, and `pd gen` never moves them; `pd upgrade --payday` does.
 ## Upgrading payday
 
 ```sh
-go tool pd upgrade --payday <commit>
+go tool pd upgrade --payday <tag>
 ```
 
-That is `go get github.com/lesomnus/payday@<commit>` and `go mod tidy`, and then
+That is `go get github.com/lesomnus/payday@<tag>` and `go mod tidy`, and then
 the payday it fetched: **its** `pd upgrade` and **its** `pd gen` (`--ts`,
 which is the Go half as well, for an app with a page). Its upgrade holds the page to its floors -- the oldest
 `@bufbuild/protobuf`, `typescript`, `vite` and so on it builds with, which
@@ -97,9 +97,9 @@ is a later major. Nothing is committed: `git diff` says what moved, and
 payday's, and a dry run fetches nothing. A page whose generator is not
 installed is refused before anything moves.
 
-A commit, and not `latest`: payday tags no versions of its Go module, so
-`latest` is whatever its `main` is the moment `go get` asks. Name the one you
-read.
+A release tag, such as `v0.2.1`, and not `latest`: payday tags its releases and
+this app pins one, while `latest` is whatever the newest release is the moment
+`go get` asks. Name the one you read.
 
 Keeping current beyond those floors is not payday's to do; Renovate does it
 better, with CI behind every bump. `renovate.json` extends payday's preset,
