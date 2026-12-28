@@ -60,7 +60,7 @@ Do not edit generated `*.pb.go`, `*.g.go`, `server/bare/`, `server/pd/`,
 Edit source proto/overlays and regenerate. A schema change is complete only
 when `go tool pd gen --check --ts .` passes.
 
-payday is pinned by commit. Use `go tool pd upgrade --payday <commit>` for an
+payday is pinned to a release tag. Use `go tool pd upgrade --payday <tag>` for an
 upgrade, then inspect regenerated files and run the checks.
 
 ## Lifecycle invariants
