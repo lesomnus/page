@@ -1,0 +1,29 @@
+# A scoped key may reach only app.example.com. Page still decides whether
+# that person may see app. Browser sign-in keeps its existing OIDC issuers.
+listen: ":8080"
+api_listen: "127.0.0.1:50051"
+base_domain: example.com
+storage:
+  bucket: page
+  prefix: page
+  region: us-east-1
+  endpoint: http://127.0.0.1:19090
+  path_style: true
+access:
+  issuers:
+    - name: staff
+      issuer: https://sso.example.com
+      audience: browser
+      on: [base]
+      allow:
+        - group: engineering
+  door:
+    issuer: https://door.example.com
+    jwks: https://door.example.com/.well-known/jwks.json
+    sites:
+      - site: app
+        host: app.example.com
+        audience: page-app
+        tenant_id: 12345678-1234-4234-b234-123456789abc
+        policy_issuer: staff
+github: []

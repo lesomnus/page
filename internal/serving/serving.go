@@ -85,7 +85,7 @@ func New(catalog *deploy.Catalog, config Config) (*Handler, error) {
 	if config.RefreshInterval < 0 {
 		return nil, errors.New("serving: refresh_interval must be positive")
 	}
-	gate, err := newGate(config.Access)
+	gate, err := newGate(config.Access, config.BaseDomain)
 	if err != nil {
 		return nil, fmt.Errorf("serving: %w", err)
 	}
@@ -349,7 +349,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, on listener) {
 	production := binding.production
 	// Who asks is decided before anything of the release is read, for the
 	// production host, every preview and the previous production's assets.
-	private, ok := h.gate.admit(w, r, site, production, on)
+	private, ok := h.gate.admit(w, r, site, host, production, on)
 	if !ok {
 		return
 	}

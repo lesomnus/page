@@ -135,8 +135,20 @@ func TestCommonAllowTakesAnAccount(t *testing.T) {
 
 func TestAccessExampleLoads(t *testing.T) {
 	c, e := Load("../../examples/access.yaml")
-	if e != nil || len(c.Access.Issuers) != 2 || len(c.Access.Public) != 1 {
+	if e != nil || len(c.Access.Issuers) != 2 || len(c.Access.Public) != 1 || c.Access.Door != nil {
 		t.Fatalf("examples/access.yaml: %+v %v", c.Access, e)
+	}
+}
+
+func TestDoorExampleLoads(t *testing.T) {
+	c, err := Load("../../examples/door.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := c.Access.Door
+	if d == nil || d.Issuer != "https://door.example.com" || len(d.Sites) != 1 ||
+		d.Sites[0].PolicyIssuer != "staff" || d.Sites[0].Host != "app.example.com" {
+		t.Fatal("Door example lost its site binding")
 	}
 }
 

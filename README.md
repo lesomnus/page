@@ -140,6 +140,10 @@ access:
 [매니페스트 예시](examples/manifest.yaml), [서버 설정 예시](examples/access.yaml),
 [동작과 배포 순서](docs/mvp.md#누가-볼-수-있는가)를 참고한다.
 
+Roster Door의 키로도 운영 사이트를 열려면 [Door 연동 안내](docs/door.md)와
+[설정 예시](examples/door.yaml)를 참고한다. 서버에서 지정한 사이트만 서명된 요청을 받는다.
+브라우저 로그인과 사이트의 허용 규칙은 그대로 적용한다.
+
 ## 다른 도메인의 이름
 
 사이트는 GitHub Pages의 `CNAME`처럼 저장소의 `page.yaml`에 다른 도메인의 이름을 적을 수 있다.
