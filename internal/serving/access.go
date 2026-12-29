@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/lesomnus/page/internal/deploy"
+	"github.com/lesomnus/page/internal/door"
 	"github.com/lesomnus/page/internal/idtoken"
 )
 
@@ -17,6 +18,7 @@ import (
 type Access struct {
 	Issuers []AccessIssuer `yaml:"issuers,omitempty"`
 	Public  []string       `yaml:"public,omitempty"`
+	Door    *DoorAccess    `yaml:"door,omitempty"`
 }
 
 type AccessIssuer struct {
@@ -31,19 +33,25 @@ type AccessIssuer struct {
 
 // Validate checks the configuration without any request to an issuer.
 func (a Access) Validate() error {
-	_, err := newGate(a)
+	return a.ValidateFor("")
+}
+
+// ValidateFor also checks that each Door site names its production host.
+func (a Access) ValidateFor(baseDomain string) error {
+	_, err := newGate(a, baseDomain)
 	return err
 }
 
 // gate decides, per request, whether a site may be shown to whoever asks.
 type gate struct {
 	verifier *idtoken.Verifier // nil: no issuer configured
+	door     *doorGate
 	common   map[string][]deploy.Rule
 	public   map[string]bool
 	on       [listeners]map[string]bool // the issuers each listener takes
 }
 
-func newGate(a Access) (*gate, error) {
+func newGate(a Access, baseDomain string) (*gate, error) {
 	g := &gate{common: map[string][]deploy.Rule{}, public: map[string]bool{}}
 	for l := range g.on {
 		g.on[l] = map[string]bool{}
@@ -55,6 +63,9 @@ func newGate(a Access) (*gate, error) {
 		g.public[name] = true
 	}
 	if len(a.Issuers) == 0 {
+		if a.Door != nil {
+			return nil, errors.New("access.door: requires an existing base policy issuer")
+		}
 		return g, nil
 	}
 	issuers := make([]idtoken.Issuer, 0, len(a.Issuers))
@@ -86,6 +97,12 @@ func newGate(a Access) (*gate, error) {
 		return nil, fmt.Errorf("access: %w", err)
 	}
 	g.verifier = v
+	if a.Door != nil {
+		g.door, err = g.newDoor(*a.Door, issuers, baseDomain)
+		if err != nil {
+			return nil, fmt.Errorf("access.door: %w", err)
+		}
+	}
 	return g, nil
 }
 
@@ -133,7 +150,7 @@ func declaresAccess(site *deploy.Site) bool {
 // may, private says whether the response must stay out of shared caches.
 // A token of an issuer that is not on the listener the request arrived at is
 // refused as one of an issuer nobody configured.
-func (g *gate) admit(w http.ResponseWriter, r *http.Request, site *deploy.Site, production bool, on listener) (private, ok bool) {
+func (g *gate) admit(w http.ResponseWriter, r *http.Request, site *deploy.Site, host string, production bool, on listener) (private, ok bool) {
 	if production && g.public[site.Name] {
 		return false, true
 	}
@@ -146,11 +163,16 @@ func (g *gate) admit(w http.ResponseWriter, r *http.Request, site *deploy.Site, 
 		}
 		return false, true
 	}
-	taken := g.on[on]
-	id, err := g.verifier.IdentifyAmong(r.Context(), r.Header, func(name string) bool { return taken[name] })
+	var id *idtoken.Identity
+	var err error
+	if g.door != nil && r.Header.Values(door.Header) != nil {
+		id, err = g.door.identify(r, site.Name, host, production, on)
+	} else {
+		taken := g.on[on]
+		id, err = g.verifier.IdentifyAmong(r.Context(), r.Header, func(name string) bool { return taken[name] })
+	}
 	switch {
-	case errors.Is(err, idtoken.ErrUnavailable):
-		// The verifier logs an unreachable issuer, at most once a minute.
+	case errors.Is(err, idtoken.ErrUnavailable), errors.Is(err, door.ErrUnavailable):
 		refuse(w, http.StatusServiceUnavailable, bodyUnavailable, false)
 		return false, false
 	case err != nil:

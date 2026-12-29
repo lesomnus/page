@@ -79,7 +79,7 @@ func Load(name string) (Config, error) {
 	if c.WebhookListen != "" && c.WebhookSecret == "" {
 		return c, errors.New("webhook_secret or GITHUB_WEBHOOK_SECRET is required when webhook_listen is enabled")
 	}
-	if e = c.Access.Validate(); e != nil {
+	if e = c.Access.ValidateFor(c.BaseDomain); e != nil {
 		return c, e
 	}
 	if e = c.Hosts.Validate(); e != nil {
