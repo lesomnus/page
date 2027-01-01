@@ -47,7 +47,6 @@ npm ci --prefix ts
 go tool pd gen --ts .
 go mod tidy
 ./scripts/check.sh
-go test -race ./internal/api ./internal/app ./internal/deploy ./internal/githubsync ./internal/routes ./internal/serving ./internal/storage
 ./scripts/test-s3.sh
 ```
 
