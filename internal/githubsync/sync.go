@@ -181,7 +181,13 @@ func (s *Sync) Once(ctx context.Context) error {
 		name string
 	}
 	var candidates []candidate
-	names := map[string]bool{}
+	var errs []error
+	if controlErr != nil {
+		errs = append(errs, controlErr)
+	}
+	// A repository this source cannot use is reported and skipped; it does not
+	// keep the other repositories of the listing from being synchronized.
+	names := map[string]int{}
 	for _, repo := range repos {
 		if s.cfg.OwnerType == "user" {
 			owner, _, ok := strings.Cut(repo.FullName, "/")
@@ -195,22 +201,23 @@ func (s *Sync) Once(ctx context.Context) error {
 		}
 		name := strings.ToLower(match[1])
 		if !deploy.ValidName(name) {
-			return fmt.Errorf("repository %s produces invalid site name %q", repo.FullName, name)
-		}
-		if names[name] {
-			return fmt.Errorf("multiple repositories map to site %q", name)
+			errs = append(errs, fmt.Errorf("repository %s produces invalid site name %q", repo.FullName, name))
+			continue
 		}
 		if !validRepository(repo.FullName) || repo.ID <= 0 {
-			return fmt.Errorf("invalid repository identity for %q", repo.Name)
+			errs = append(errs, fmt.Errorf("invalid repository identity for %q", repo.Name))
+			continue
 		}
-		names[name] = true
+		names[name]++
 		candidates = append(candidates, candidate{repo, name})
 	}
-	var errs []error
-	if controlErr != nil {
-		errs = append(errs, controlErr)
-	}
 	for _, c := range candidates {
+		if names[c.name] > 1 {
+			// None of them is synchronized: which one the name belongs to is
+			// not this pass's to decide.
+			errs = append(errs, fmt.Errorf("%s: multiple repositories map to site %q", c.repo.FullName, c.name))
+			continue
+		}
 		if err := s.syncRepository(ctx, c.repo, c.name); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", c.repo.FullName, err))
 		}

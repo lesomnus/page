@@ -286,6 +286,50 @@ func TestPersonalRepositoryDiscoveryUsesAuthenticatedEndpointAndFiltersOwner(t *
 	}
 }
 
+func TestUnusableRepositoryDoesNotStopTheOthers(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		pattern string
+		others  []repository
+		want    []string // each is part of the pass's error
+		foo     bool     // whether foo.app is still synchronized
+	}{
+		{"invalid site name", "", []repository{{ID: 43, Name: "bad-.app", FullName: "acme/bad-.app", DefaultBranch: "main"}}, []string{`repository acme/bad-.app produces invalid site name "bad-"`}, true},
+		{"invalid identity", "", []repository{{ID: 0, Name: "zero.app", FullName: "acme/zero.app", DefaultBranch: "main"}}, []string{`invalid repository identity for "zero.app"`}, true},
+		{"same site name", `^(?:x-)?([a-z0-9][a-z0-9-]*)\.app$`, []repository{{ID: 43, Name: "x-foo.app", FullName: "acme/x-foo.app", DefaultBranch: "main"}}, []string{`acme/foo.app: multiple repositories map to site "foo"`, `acme/x-foo.app: multiple repositories map to site "foo"`}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, api := fixture(t)
+			f.mu.Lock()
+			f.others = append(tc.others, repository{ID: 44, Name: "bar.app", FullName: "acme/bar.app", DefaultBranch: "main"})
+			f.mu.Unlock()
+			cfg := config(api.URL)
+			cfg.RepositoryPattern = tc.pattern
+			cat := deploy.New(storage.NewMemory())
+			err := newSync(t, cat, cfg).Once(ctx)
+			if err == nil {
+				t.Fatal("the pass did not report the repository it skipped")
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("pass error %q lacks %q", err, want)
+				}
+			}
+			if bar, err := cat.GetSite(ctx, "bar"); err != nil || bar.Production == "" || bar.RepositoryID != "44" {
+				t.Fatalf("a repository listed after the skipped one was not published: %+v, %v", bar, err)
+			}
+			_, err = cat.GetSite(ctx, "foo")
+			if tc.foo && err != nil {
+				t.Fatal("a repository listed before the skipped one was not published:", err)
+			}
+			if !tc.foo && !errors.Is(err, storage.ErrNotFound) {
+				t.Fatal("a site name two repositories map to was published:", err)
+			}
+		})
+	}
+}
+
 type tarEntry struct {
 	name, body string
 	kind       byte
